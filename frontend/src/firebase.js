@@ -20,6 +20,7 @@ import {
 } from 'firebase/ai'
 
 const CLOUD_FALLBACK_MODEL = 'gemini-3.8-flash'
+const SECONDARY_CLOUD_MODEL = 'gemini-3-flash-preview'
 const ON_DEVICE_MODEL = 'gemini-nano'
 
 const ALLOWED_STILL_TECHNIQUES = [
@@ -91,6 +92,7 @@ let firebaseApp = null
 let appCheck = null
 let hybridModel = null
 let cloudModel = null
+let secondaryCloudModel = null
 
 export function isHybridConfigured(env = import.meta.env) {
   const cfg = readFirebaseConfig(env)
@@ -134,6 +136,7 @@ function initFirebaseHybrid() {
   })
 
   cloudModel = getGenerativeModel(ai, { model: CLOUD_FALLBACK_MODEL })
+  secondaryCloudModel = getGenerativeModel(ai, { model: SECONDARY_CLOUD_MODEL })
   return hybridModel
 }
 
@@ -176,8 +179,7 @@ export async function quickShotRead(imageBlob) {
   const base64 = await blobToBase64(imageBlob)
   const mimeType = imageBlob.type || 'image/jpeg'
   const started = performance.now()
-
-  const result = await model.generateContent([
+  const parts = [
     {
       inlineData: {
         mimeType,
@@ -194,14 +196,24 @@ Look at this Shot and return ONLY valid JSON:
 }
 Never assign a numerical grade or score. Focus on what the photographer decided.`,
     },
-  ])
+  ]
+
+  let result
+  let usedCloudModel = CLOUD_FALLBACK_MODEL
+  try {
+    result = await model.generateContent(parts)
+  } catch (primaryError) {
+    if (!secondaryCloudModel) throw primaryError
+    usedCloudModel = SECONDARY_CLOUD_MODEL
+    result = await secondaryCloudModel.generateContent(parts)
+  }
 
   const latency_ms = Math.max(0, Math.round(performance.now() - started))
   const sdkSource = result.response.inferenceSource
   const inference_source =
     sdkSource === InferenceSource.ON_DEVICE
       ? 'on_device'
-      : sdkSource === InferenceSource.IN_CLOUD
+      : sdkSource === InferenceSource.IN_CLOUD || usedCloudModel === SECONDARY_CLOUD_MODEL
         ? 'in_cloud'
         : 'unknown'
 
@@ -213,7 +225,7 @@ Never assign a numerical grade or score. Focus on what the photographer decided.
     techniques: Array.isArray(parsed.techniques) ? parsed.techniques.slice(0, 3) : [],
     mood: parsed.mood || '',
     inference_source,
-    model: inference_source === 'on_device' ? ON_DEVICE_MODEL : CLOUD_FALLBACK_MODEL,
+    model: inference_source === 'on_device' ? ON_DEVICE_MODEL : usedCloudModel,
     latency_ms,
   }
 }

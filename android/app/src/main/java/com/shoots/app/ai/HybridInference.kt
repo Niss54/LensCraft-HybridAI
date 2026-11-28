@@ -42,12 +42,14 @@ import kotlin.math.max
 object HybridInference {
     private const val TAG = "HybridInference"
     const val CLOUD_FALLBACK_MODEL = "gemini-3.8-flash"
+    const val SECONDARY_CLOUD_MODEL = "gemini-3-flash-preview"
     const val ON_DEVICE_MODEL = "gemini-nano"
     private const val MAX_IMAGE_EDGE = 1024
 
     private val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private var generativeModel: GenerativeModel? = null
+    private var secondaryCloudModel: GenerativeModel? = null
     private var initialized = false
 
     @Serializable
@@ -96,7 +98,11 @@ object HybridInference {
                 modelName = CLOUD_FALLBACK_MODEL,
                 onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE),
             )
+            val backupModel = firebaseAI.generativeModel(
+                modelName = SECONDARY_CLOUD_MODEL,
+            )
             generativeModel = model
+            secondaryCloudModel = backupModel
             initialized = true
             warmupScope.launch {
                 runCatching { model.onDeviceExtension?.warmUp() }
@@ -138,40 +144,56 @@ object HybridInference {
     suspend fun quickShotRead(bitmap: Bitmap): QuickRead? {
         val model = generativeModel ?: return null
         return withContext(Dispatchers.IO) {
-            val started = SystemClock.elapsedRealtime()
             try {
-                val response = model.generateContent(
-                    content {
-                        image(bitmap)
-                        text(QUICK_READ_PROMPT)
-                    }
-                )
-                val elapsedMs = (SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(0)
-                val source = when (response.inferenceSource) {
-                    InferenceSource.ON_DEVICE -> "on_device"
-                    InferenceSource.IN_CLOUD -> "in_cloud"
-                    else -> "unknown"
-                }
-                val modelName = if (source == "on_device") {
-                    ON_DEVICE_MODEL
-                } else {
-                    response.modelVersion?.takeIf(String::isNotBlank) ?: CLOUD_FALLBACK_MODEL
-                }
-                val rawText = response.text.orEmpty()
-                val parsed = parsePayload(rawText)
-                QuickRead(
-                    impression = parsed.impression.ifBlank { rawText.trim().take(280) },
-                    techniques = parsed.techniques.take(3),
-                    mood = parsed.mood,
-                    inferenceSource = source,
-                    model = modelName,
-                    latencyMs = elapsedMs,
-                )
+                inferQuickRead(model, bitmap, CLOUD_FALLBACK_MODEL)
             } catch (e: Exception) {
-                Log.e(TAG, "Quick shot read failed", e)
-                null
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Log.w(TAG, "Primary hybrid read failed ($CLOUD_FALLBACK_MODEL): ${e.message}", e)
+                val backup = secondaryCloudModel ?: return@withContext null
+                try {
+                    inferQuickRead(backup, bitmap, SECONDARY_CLOUD_MODEL)
+                } catch (backupError: Exception) {
+                    if (backupError is kotlinx.coroutines.CancellationException) throw backupError
+                    Log.e(TAG, "Secondary cloud read failed ($SECONDARY_CLOUD_MODEL): ${backupError.message}", backupError)
+                    null
+                }
             }
         }
+    }
+
+    private suspend fun inferQuickRead(
+        model: GenerativeModel,
+        bitmap: Bitmap,
+        defaultCloudModel: String,
+    ): QuickRead {
+        val started = SystemClock.elapsedRealtime()
+        val response = model.generateContent(
+            content {
+                image(bitmap)
+                text(QUICK_READ_PROMPT)
+            }
+        )
+        val elapsedMs = (SystemClock.elapsedRealtime() - started).toInt().coerceAtLeast(0)
+        val source = when (response.inferenceSource) {
+            InferenceSource.ON_DEVICE -> "on_device"
+            InferenceSource.IN_CLOUD -> "in_cloud"
+            else -> if (defaultCloudModel == SECONDARY_CLOUD_MODEL) "in_cloud" else "unknown"
+        }
+        val modelName = if (source == "on_device") {
+            ON_DEVICE_MODEL
+        } else {
+            response.modelVersion?.takeIf(String::isNotBlank) ?: defaultCloudModel
+        }
+        val rawText = response.text.orEmpty()
+        val parsed = parsePayload(rawText)
+        return QuickRead(
+            impression = parsed.impression.ifBlank { rawText.trim().take(280) },
+            techniques = parsed.techniques.take(3),
+            mood = parsed.mood,
+            inferenceSource = source,
+            model = modelName,
+            latencyMs = elapsedMs,
+        )
     }
 
     private fun parsePayload(rawText: String): QuickReadPayload {

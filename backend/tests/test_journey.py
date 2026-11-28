@@ -189,8 +189,7 @@ async def test_retracted_recurrence_writes_a_code_authored_correction(no_model):
     assert "corrected an earlier label" in correction.body
     assert "repeatable" not in correction.body
     assert any(
-        "corrected an earlier label" in line and "backlight" in line
-        for line in correction.evidence
+        "corrected an earlier label" in line and "backlight" in line for line in correction.evidence
     )
     assert correction.provenance.model == "" and correction.provenance.prompt_version == ""
     assert len(no_model) == writer_calls

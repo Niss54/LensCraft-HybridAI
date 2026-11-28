@@ -207,7 +207,9 @@ async def decide(
             projection_versions=_projection_versions(receipt),
             policy_version=POLICY_VERSION,
             execution_state=ScoutExecutionState.COMPLETED,
-            execution_detail="LensCraft found a clear pattern worth showing without adding homework.",
+            execution_detail=(
+                "LensCraft found a clear pattern worth showing without adding homework."
+            ),
             executed_at=now(),
         )
     else:

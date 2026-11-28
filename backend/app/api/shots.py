@@ -455,7 +455,7 @@ async def blob(
 ) -> Response:
     """Blobs are namespaced by user id; the prefix check is the whole ACL."""
     stored_path = requested_user_path(session_user["id"], path)
-    if not stored_path or ".." in stored_path:
+    if not stored_path or ".." in stored_path or "\\" in stored_path:
         raise HTTPException(404, "not found")
     if not await ctx.blobs.exists(stored_path):
         raise HTTPException(404, "not found")

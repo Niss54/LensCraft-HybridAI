@@ -52,8 +52,8 @@ Pub/Sub separates replay-safe code stages. ADK coordinates the Analyst's in-proc
 The current implementation has per-Shot Runs, one bounded Shot Teaching Receipt, typed Reproduce and Explore Capture Sessions, Technique Map, Tendency Profile, Change, Journey, persisted Scene/Shoot grouping, revisioned terminal Shoot Records, deterministic evidence-labelled Shoot receipts, scoped Photographer Signals, Mine/Inspiration authority, code-gated Scout help, replayable Intervention Records that adapt after repeated comparable outcomes, and evidence-bound Deconstruction carousels with photographer-owned covers. Android caches and leads Now with the current Shoot state or newest valid receipt. LensCraft is live on Cloud Run and authenticated web acceptance passed; continuous Phone Source and physical-device acceptance remain incomplete.
 
 - Docs: [product](docs/product.md) · [decisions](docs/product-decisions.md) · [feature list](docs/feature-list.md) · [implementation order](docs/implementation-order.md) · [learning path](docs/learning-path.md) · [agent quality](docs/agent-quality.md) · [architecture](docs/architecture.md) · [submission proof](docs/submission-proof.md) · [demo rehearsal](docs/demo-rehearsal.md) · [domain model](docs/domain-model.md) · [agents](docs/agents.md) · [memory contract](docs/final-memory.md) · [ChatGPT review](docs/chatgpt-analysis-2026-08-29.md) · [release readiness](docs/release-readiness.md) · [Cloud proof](docs/cloud-proof.md) · [Android setup](docs/android-setup.md) · [Deconstruction](docs/deconstruction.md) · [build diary](docs/build-plan.md) · [codebase rules](AGENTS.md)
-- Stack: Vue 3 (Options API) + Vite + Tailwind PWA · Kotlin + Compose + WorkManager (`android/`) · FastAPI + Google ADK · Firestore + GCS + Pub/Sub + Cloud Scheduler + Secret Manager + Cloud Run · **Firebase AI Logic SDK** (hybrid inference: Gemini Nano on-device + Gemini Flash cloud fallback) · **Firebase App Check** (Play Integrity / reCAPTCHA Enterprise + Debug provider)
-- Models: `gemini-3.7-flash` (backend Analyst panel, Scout, Judge feedback, Journey writer, Listener) · `gemini-nano` on-device with `gemini-3.8-flash` cloud fallback via Firebase AI Logic (`PREFER_ON_DEVICE` quick reads). Retained Gemini Live and Director/Veo paths are legacy code outside the submission and current roadmap.
+- Stack: Vue 3 (Options API) + Vite + Tailwind PWA · Kotlin + Compose + WorkManager (`android/`) · FastAPI + Google ADK · Railway Docker / Cloud Run + Firestore or `FileStore` · **Firebase AI Logic SDK** (hybrid inference: Gemini Nano on-device + Gemini Flash cloud fallback) · **Firebase App Check** (Play Integrity / reCAPTCHA Enterprise + Debug provider)
+- Models: `gemini-3.7-flash` on Vertex AI (or `gemini-3-flash-preview` via `MODEL_FLASH` with an AI Studio API key) for the backend Analyst panel, Scout, Judge feedback, Journey writer · `gemini-nano` on-device with `gemini-3.8-flash` cloud fallback via Firebase AI Logic (`PREFER_ON_DEVICE` quick reads). Retained Gemini Live and Director/Veo paths are legacy code outside the submission and current roadmap.
 
 
 ## Prerequisites
@@ -99,6 +99,23 @@ The suite uses real files, real ffmpeg, real stores, and integration contracts f
 
 
 ## Deploy
+
+### Option A: Railway (Full-Stack Single Container)
+
+[railway.json](railway.json) and [Dockerfile](Dockerfile) build the Vue 3 SPA and FastAPI backend into one container on one origin (zero CORS or cross-site cookie setup):
+
+1. Connect the `Niss54/LensCraft-HybridAI` repository on Railway and deploy from `Dockerfile`.
+2. Mount a persistent volume at `/data` (optional, recommended): `RAILWAY_VOLUME_MOUNT_PATH` automatically places `store.json`, blobs, and local OAuth tokens under `/data/blobs`.
+3. When you generate a Railway public domain, `RAILWAY_PUBLIC_DOMAIN` automatically derives `FRONTEND_ORIGIN`, `OAUTH_REDIRECT_URI`, `DRIVE_WEBHOOK_URL`, and `SESSION_HTTPS_ONLY=true`.
+4. Set required environment variables on Railway:
+   - `GOOGLE_API_KEY`, `MODEL_FLASH=gemini-3-flash-preview`, `HYBRID_CLIENT_MODEL=gemini-3.8-flash`
+   - `USE_VERTEX_AI=false`, `CLOUD_STATE=false`, `ALLOW_DEV_LOGIN=true` (or `GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET` with `<railway-url>/auth/callback` added to Google OAuth)
+   - `SESSION_SECRET`, `TASKS_TOKEN`
+   - `VITE_FIREBASE_*` and `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY` (passed cleanly as Docker build args for the frontend build)
+
+*(Optional split deployment: [vercel.json](vercel.json) and [frontend/vercel.json](frontend/vercel.json) contain rewrite rules to host only the Vue frontend on Vercel proxying `/api/*`, `/auth/*`, `/drive/*`, `/tasks/*`, and `/.well-known/*` to your Railway backend.)*
+
+### Option B: Google Cloud Run
 
 One Cloud Run service in `asia-southeast2`, running as the `shoots-ingest` service account, with Firestore, a GCS bucket, Secret Manager, Pub/Sub push subscriptions (one per stage, each with a dead-letter topic) and three Cloud Scheduler jobs. The image is built on Cloud Build; no local Docker needed.
 

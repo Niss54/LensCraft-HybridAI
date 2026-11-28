@@ -95,12 +95,8 @@ async def test_selected_drive_files_enter_mine_or_inspiration_once(tmp_path, mon
 async def test_drive_picker_groups_by_exif_after_ingest(tmp_path, monkeypatch):
     drive_root = tmp_path / "drive"
     drive_root.mkdir()
-    (drive_root / "first.jpg").write_bytes(
-        jpeg_with_exif(when="2026:08:22 18:30:00", width=640)
-    )
-    (drive_root / "second.jpg").write_bytes(
-        jpeg_with_exif(when="2026:08:22 18:33:00", width=641)
-    )
+    (drive_root / "first.jpg").write_bytes(jpeg_with_exif(when="2026:08:22 18:30:00", width=640))
+    (drive_root / "second.jpg").write_bytes(jpeg_with_exif(when="2026:08:22 18:33:00", width=641))
     drive = LocalDriveClient(drive_root)
     files = await drive.list_media("local")
     ctx = Context(

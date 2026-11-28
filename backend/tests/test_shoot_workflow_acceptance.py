@@ -2,8 +2,10 @@
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 
+from app.agents.scout import ExperimentOut, Research
 from app.api import deps, main
 from app.api.auth import current_user
 from app.domain.entities import (
@@ -31,6 +33,35 @@ from app.infra.bus import InProcessBus
 from app.infra.store import InMemoryStore
 from app.services import runs, scout_recommendations, shoots
 from app.services.context import Context
+
+
+@pytest.fixture(autouse=True)
+def stub_scout_model_boundary(monkeypatch):
+    """Workflow acceptance verifies membership, barriers, and durable state transitions without
+    hitting external Gemini Search grounding quota."""
+
+    async def fake_research(technique):
+        return Research(notes=f"Practice {technique.name} deliberately.", references=[])
+
+    async def fake_write(
+        technique,
+        why,
+        critiques,
+        notes,
+        states,
+        constraints=None,
+        experiment_type=ExperimentType.REPRODUCE,
+    ):
+        del critiques, notes, states, constraints, experiment_type
+        return ExperimentOut(
+            title=f"Repeat {technique.name}",
+            brief="1. Position the light behind your subject.\n2. Keep edge light visible.",
+            why_now=why,
+            criteria_text=["Backlight edge rim stays readable"],
+        )
+
+    monkeypatch.setattr(scout_recommendations.experiment_scout.agent, "research", fake_research)
+    monkeypatch.setattr(scout_recommendations.experiment_scout.agent, "write", fake_write)
 
 
 async def readable_shot(
@@ -219,3 +250,56 @@ async def test_one_camera_period_becomes_a_revisioned_learning_record_and_action
     assert sum(event.stage == "shoot_settled" for event in events) == 2
     assert sum(event.stage == "shoot_decision" for event in events) == 2
     assert len(await repo.list_experiments(ctx.store, user.id)) == 2
+
+
+async def test_scout_reproduce_continues_when_grounded_research_hits_quota(monkeypatch):
+    ctx = Context(
+        store=InMemoryStore(),
+        blobs=None,
+        bus=InProcessBus(),
+        drive=None,
+        tokens=None,
+    )
+    user = User(id="quota_user", email="quota@example.test")
+    await repo.put_user(ctx.store, user)
+    shot = Shot(
+        id="quota_keeper",
+        user_id=user.id,
+        kind=ShotKind.PHOTO,
+        source=ShotSource.ANDROID,
+        source_id="device:external:quota_keeper:100:2048",
+        filename="quota_keeper.jpg",
+        mime_type="image/jpeg",
+        kept_at=datetime(2026, 8, 27, 8, 0, tzinfo=UTC),
+    )
+    await repo.put_shot(ctx.store, shot)
+    await repo.put_analysis(
+        ctx.store,
+        Analysis(
+            shot_id=shot.id,
+            user_id=user.id,
+            model="reader-v1",
+            techniques=[TechniqueEvidence(technique_id="backlight", confidence=0.9, agreement=2)],
+        ),
+    )
+
+    async def quota_exhausted(_technique):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED: Google Search grounding quota exceeded")
+
+    monkeypatch.setattr(
+        scout_recommendations.experiment_scout.agent,
+        "research",
+        quota_exhausted,
+    )
+
+    created = await scout_recommendations.experiment_scout.issue(
+        ctx,
+        user.id,
+        technique_id="backlight",
+        requested_reason="accepted_shoot_recommendation",
+    )
+    assert created is not None
+    assert created.technique_id == "backlight"
+    assert created.reference_shot_id == shot.id
+    assert created.references == []
+    assert created.type is ExperimentType.REPRODUCE

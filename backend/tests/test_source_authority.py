@@ -114,9 +114,7 @@ async def test_free_manual_shot_correction_rebuilds_memory_and_can_be_restored(t
             shot_id=shot.id,
             user_id=user_id,
             model="reader-v1",
-            techniques=[
-                TechniqueEvidence(technique_id="panning", confidence=0.9, agreement=2)
-            ],
+            techniques=[TechniqueEvidence(technique_id="panning", confidence=0.9, agreement=2)],
         ),
     )
     assert (await cartographer.rebuild(ctx, user_id))["panning"].sightings == 1
@@ -163,9 +161,7 @@ async def test_free_manual_shot_correction_rebuilds_memory_and_can_be_restored(t
         user_id,
         include_superseded=True,
     )
-    assert historical_journey[0].superseded_reason == (
-        "A cited Shot was corrected to Inspiration."
-    )
+    assert historical_journey[0].superseded_reason == ("A cited Shot was corrected to Inspiration.")
     assert restored.status_code == 200, restored.text
     assert restored.json() == {
         "source_role": "mine",
@@ -174,15 +170,12 @@ async def test_free_manual_shot_correction_rebuilds_memory_and_can_be_restored(t
     }
     assert restored_list.json()[0]["shot"]["id"] == shot.id
     current = {
-        state.technique_id: state
-        for state in await repo.list_technique_states(ctx.store, user_id)
+        state.technique_id: state for state in await repo.list_technique_states(ctx.store, user_id)
     }
     assert current["panning"].sightings == 1
     assert await repo.list_inspirations(ctx.store, user_id) == []
     current_source = await repo.list_photographer_signals(ctx.store, user_id)
-    assert [(signal.scope.value, signal.value) for signal in current_source] == [
-        ("shot", "mine")
-    ]
+    assert [(signal.scope.value, signal.value) for signal in current_source] == [("shot", "mine")]
     source_history = await repo.list_photographer_signals(
         ctx.store,
         user_id,

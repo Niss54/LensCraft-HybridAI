@@ -174,13 +174,25 @@ class Settings(BaseSettings):
     drive_service_account: str = ""
     allow_dev_login: bool = False
     render_external_url: str = ""
+    railway_public_domain: str = ""
+    railway_static_url: str = ""
+    railway_volume_mount_path: str = ""
 
     @model_validator(mode="after")
-    def _apply_render_defaults(self) -> "Settings":
-        base = self.render_external_url.strip().rstrip("/")
+    def _apply_hosting_defaults(self) -> "Settings":
+        fields = self.model_fields_set
+        volume_mount = self.railway_volume_mount_path.strip().rstrip("/")
+        if volume_mount and "blob_root" not in fields:
+            self.blob_root = f"{volume_mount}/blobs"
+
+        base = self.render_external_url.strip().rstrip(
+            "/"
+        ) or self.railway_static_url.strip().rstrip("/")
+        if not base and self.railway_public_domain.strip():
+            domain = self.railway_public_domain.strip().rstrip("/")
+            base = domain if domain.startswith(("http://", "https://")) else f"https://{domain}"
         if not base:
             return self
-        fields = self.model_fields_set
         if "frontend_origin" not in fields:
             self.frontend_origin = base
         if "oauth_redirect_uri" not in fields:

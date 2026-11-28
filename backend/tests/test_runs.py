@@ -91,8 +91,7 @@ async def test_retry_and_terminal_media_are_distinct_run_results():
     assert all(step.state is not RunStepState.PENDING for step in terminal.steps.values())
     events = await repo.list_events(ctx.store, terminal_shot.user_id)
     assert any(
-        event.stage == "run_terminal" and event.shot_id == terminal_shot.id
-        for event in events
+        event.stage == "run_terminal" and event.shot_id == terminal_shot.id for event in events
     )
 
 
@@ -122,8 +121,7 @@ async def test_real_fanout_settles_only_after_map_scout_judge_and_scribe(tmp_pat
     run = await repo.find_run_for_shot(ctx.store, shot.id)
     assert run is not None and run.status is RunStatus.COMPLETED
     assert all(
-        step.state in {RunStepState.COMPLETED, RunStepState.SKIPPED}
-        for step in run.steps.values()
+        step.state in {RunStepState.COMPLETED, RunStepState.SKIPPED} for step in run.steps.values()
     )
     events = await repo.list_events(ctx.store, shot.user_id)
     assert sum(event.stage == "run_completed" for event in events) == 1

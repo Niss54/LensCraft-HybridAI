@@ -90,9 +90,7 @@ async def snapshot(
         if shot_id
     }
     required.update(
-        direction.source_shot_id
-        for direction in directions
-        if direction.source_shot_id
+        direction.source_shot_id for direction in directions if direction.source_shot_id
     )
     if sessions and sessions[0].representative_result_shot_id:
         required.add(sessions[0].representative_result_shot_id)

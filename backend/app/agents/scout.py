@@ -71,7 +71,7 @@ async def research(technique: Technique) -> Research:
         references = _references(response)
         return Research(notes=notes, references=references)
 
-    return await with_retry(attempt)
+    return await with_retry(attempt, attempts=2)
 
 
 def _references(response: types.GenerateContentResponse) -> list[Reference]:

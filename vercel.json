@@ -12,8 +12,20 @@
       "destination": "https://your-railway-backend.up.railway.app/auth/$1"
     },
     {
+      "source": "/drive/(.*)",
+      "destination": "https://your-railway-backend.up.railway.app/drive/$1"
+    },
+    {
+      "source": "/tasks/(.*)",
+      "destination": "https://your-railway-backend.up.railway.app/tasks/$1"
+    },
+    {
+      "source": "/.well-known/(.*)",
+      "destination": "https://your-railway-backend.up.railway.app/.well-known/$1"
+    },
+    {
       "source": "/events",
-      "destination": "https://your-railway-backend.up.railway.app/events"
+      "destination": "https://your-railway-backend.up.railway.app/api/events"
     },
     {
       "source": "/(.*)",

@@ -41,8 +41,7 @@ async def choose(
         return existing
 
     states = {
-        item.technique_id: item
-        for item in await repo.list_technique_states(ctx.store, user_id)
+        item.technique_id: item for item in await repo.list_technique_states(ctx.store, user_id)
     }
     technique_state = states.get(technique_id)
     pattern = (await scout.keeper_patterns(ctx, user_id)).get(technique_id)

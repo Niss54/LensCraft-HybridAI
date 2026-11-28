@@ -13,9 +13,7 @@ from app.agents.runtime import run_workflow
 
 
 class CancellationResistantAgent(BaseAgent):
-    async def _run_async_impl(
-        self, ctx: InvocationContext
-    ) -> AsyncGenerator[Event, None]:
+    async def _run_async_impl(self, ctx: InvocationContext) -> AsyncGenerator[Event, None]:
         del ctx
         try:
             await asyncio.sleep(5)

@@ -43,7 +43,7 @@ describe('Journey repeatability evidence', () => {
     ]
 
     const wrapper = shallowMount(JourneyPage, {
-      global: { plugins: [pinia], stubs: { RouterLink: true } },
+      global: { plugins: [pinia], mocks: { $route: { query: {} } }, stubs: { RouterLink: true } },
     })
     const text = wrapper.text()
 
@@ -84,6 +84,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })
@@ -127,6 +128,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })
@@ -169,6 +171,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })
@@ -232,7 +235,7 @@ describe('Journey repeatability evidence', () => {
     }
 
     const wrapper = shallowMount(JourneyPage, {
-      global: { plugins: [pinia], stubs: { RouterLink: true } },
+      global: { plugins: [pinia], mocks: { $route: { query: {} } }, stubs: { RouterLink: true } },
     })
 
     expect(wrapper.vm.tendencies).toEqual([])
@@ -278,6 +281,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })
@@ -330,7 +334,7 @@ describe('Journey repeatability evidence', () => {
     ]
 
     const wrapper = shallowMount(JourneyPage, {
-      global: { plugins: [pinia], stubs: { RouterLink: true } },
+      global: { plugins: [pinia], mocks: { $route: { query: {} } }, stubs: { RouterLink: true } },
     })
 
     expect(wrapper.vm.keeperSignals[0]).toMatchObject({ dominant: 'mid key', keepers: 4 })
@@ -433,6 +437,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })
@@ -507,6 +512,7 @@ describe('Journey repeatability evidence', () => {
     const wrapper = mount(JourneyPage, {
       global: {
         plugins: [pinia],
+        mocks: { $route: { query: {} } },
         stubs: { RouterLink: { template: '<a><slot /></a>' } },
       },
     })

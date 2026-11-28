@@ -148,9 +148,7 @@ async def record_explore_outcome(
         variation.id == session.variation_id for variation in experiment.variations
     ):
         raise ValueError("Explore Capture Session has no current Variation")
-    observation = (
-        None if analysis is None else explore.observe(analysis, session.variation_id)
-    )
+    observation = None if analysis is None else explore.observe(analysis, session.variation_id)
     outcome = (
         CaptureMemberOutcome.TERMINAL
         if terminal
@@ -190,16 +188,13 @@ async def record_explore_outcome(
             "variation_id": session.variation_id,
             "members": len(session.members),
             "observed": sum(
-                member.outcome is CaptureMemberOutcome.OBSERVED
-                for member in ordered_members
+                member.outcome is CaptureMemberOutcome.OBSERVED for member in ordered_members
             ),
             "abstained": sum(
-                member.outcome is CaptureMemberOutcome.ABSTAINED
-                for member in ordered_members
+                member.outcome is CaptureMemberOutcome.ABSTAINED for member in ordered_members
             ),
             "terminal": sum(
-                member.outcome is CaptureMemberOutcome.TERMINAL
-                for member in ordered_members
+                member.outcome is CaptureMemberOutcome.TERMINAL for member in ordered_members
             ),
         },
         experiment_id=experiment.id,

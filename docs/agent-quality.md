@@ -118,7 +118,7 @@ single example is not evidence of a better agent.
 ## Historical still-Shot run
 
 The 2026-08-27 report used Analyst prompt digest `1c738851cdfb`. The current still
-Analyst prompt digest is `a3c0dd488f26` and has not completed the real-agent acceptance gate.
+Analyst prompt digest is `0c8a3f7e18f9` and has not completed the real-agent acceptance gate.
 The 180-pass result below is regression context for the older prompt bundle. It
 must not be presented as current model-quality proof.
 

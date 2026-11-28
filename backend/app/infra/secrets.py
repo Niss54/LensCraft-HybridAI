@@ -26,8 +26,8 @@ class TokenStore(Protocol):
 
 
 class LocalTokenStore:
-    def __init__(self, root: str | Path = "./.blobs/tokens"):
-        self.root = Path(root)
+    def __init__(self, root: str | Path | None = None):
+        self.root = Path(root) if root is not None else Path(settings.blob_root) / "tokens"
 
     def _path(self, user_id: str) -> Path:
         safe = "".join(c if c.isalnum() or c in "-_." else "_" for c in user_id)

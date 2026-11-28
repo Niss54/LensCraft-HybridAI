@@ -6,6 +6,7 @@ verification). Everything here is idempotent, so a retry is harmless.
 """
 
 import logging
+import secrets
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
@@ -32,7 +33,11 @@ class DailyReport(BaseModel):
 
 
 def _authorised(token: str | None) -> None:
-    if not settings.tasks_token or token != settings.tasks_token:
+    if (
+        not settings.tasks_token
+        or not token
+        or not secrets.compare_digest(token, settings.tasks_token)
+    ):
         raise HTTPException(401, "bad tasks token")
 
 

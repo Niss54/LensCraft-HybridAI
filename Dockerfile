@@ -1,6 +1,6 @@
 # Single image: the Vue app is built and served by the FastAPI service, so the
-# deployment is one Cloud Run service on one origin. No CORS, no second URL, and
-# the session cookie works without any cross-site configuration.
+# deployment is one Cloud Run or Railway service on one origin. No CORS, no
+# second URL, and the session cookie works without cross-site configuration.
 
 # --- build the frontend ---------------------------------------------------
 FROM node:22-slim AS frontend
@@ -16,13 +16,15 @@ ARG VITE_FIREBASE_STORAGE_BUCKET=""
 ARG VITE_FIREBASE_MESSAGING_SENDER_ID=""
 ARG VITE_FIREBASE_APP_ID=""
 ARG VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=""
+ARG VITE_APPCHECK_DEBUG_TOKEN=""
 ENV VITE_FIREBASE_API_KEY=$VITE_FIREBASE_API_KEY \
     VITE_FIREBASE_AUTH_DOMAIN=$VITE_FIREBASE_AUTH_DOMAIN \
     VITE_FIREBASE_PROJECT_ID=$VITE_FIREBASE_PROJECT_ID \
     VITE_FIREBASE_STORAGE_BUCKET=$VITE_FIREBASE_STORAGE_BUCKET \
     VITE_FIREBASE_MESSAGING_SENDER_ID=$VITE_FIREBASE_MESSAGING_SENDER_ID \
     VITE_FIREBASE_APP_ID=$VITE_FIREBASE_APP_ID \
-    VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY
+    VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=$VITE_RECAPTCHA_ENTERPRISE_SITE_KEY \
+    VITE_APPCHECK_DEBUG_TOKEN=$VITE_APPCHECK_DEBUG_TOKEN
 RUN npm run build
 
 # --- runtime --------------------------------------------------------------
@@ -62,4 +64,4 @@ USER appuser
 # is per-process, so extra workers would split subscribers across processes.
 ENV PORT=8080
 EXPOSE 8080
-CMD ["sh", "-c", "uvicorn app.api.main:app --host 0.0.0.0 --port ${PORT} --workers 1"]
+CMD ["sh", "-c", "uvicorn app.api.main:app --host 0.0.0.0 --port ${PORT} --workers 1 --proxy-headers --forwarded-allow-ips='*'"]

@@ -59,9 +59,7 @@ async def test_explore_records_variations_without_criteria_or_verdicts():
             assert by_id["negative_space"]["description"].startswith("A small subject")
             assert "long_exposure" not in by_id
             assert all(item["family"] != "video" for item in catalogue)
-            issued = client.post(
-                "/api/experiments/explore?technique_id=negative_space"
-            )
+            issued = client.post("/api/experiments/explore?technique_id=negative_space")
             assert issued.status_code == 200, issued.text
             experiment = issued.json()
             assert experiment["type"] == "explore"
@@ -136,9 +134,7 @@ async def test_explore_records_variations_without_criteria_or_verdicts():
     assert stored.result_shot_ids == [first.id, second.id]
     assert [item.shot_id for item in stored.variation_observations] == [first.id]
     assert stored.variation_observations[0].variation_id == variation_id
-    assert stored.variation_observations[0].corroborated_technique_ids == [
-        "negative_space"
-    ]
+    assert stored.variation_observations[0].corroborated_technique_ids == ["negative_space"]
     assert stored.verdicts == []
     assert finished.status_code == 200, finished.text
     assert finished.json()["status"] == ExperimentStatus.COMPLETED.value

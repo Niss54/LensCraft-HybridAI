@@ -51,7 +51,8 @@ async def _judge(ctx: Context, message: dict) -> str:
     if experiment.type is ExperimentType.EXPLORE:
         if not shot.capture_session_id or not shot.variation_id:
             return (
-                "This Explore Shot was not tied to a chosen Variation, so LensCraft left it ungraded."
+                "This Explore Shot was not tied to a chosen Variation, "
+                "so LensCraft left it ungraded."
             )
         analysis = await repo.find_analysis(ctx.store, shot.id)
         if analysis is None:

@@ -170,7 +170,11 @@ class LocalBlobStore:
         self.root = Path(root or settings.blob_root)
 
     def _full(self, path: str) -> Path:
-        return self.root / path
+        root = self.root.resolve()
+        candidate = (root / path).resolve()
+        if not candidate.is_relative_to(root):
+            raise ValueError("unsafe blob path")
+        return candidate
 
     async def write(self, path: str, data: bytes, content_type: str = "image/png") -> str:
         target = self._full(path)

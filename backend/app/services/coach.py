@@ -223,7 +223,6 @@ async def _store_direct_constraints(
 def _gear_is_direct(gear: str, statement: str) -> bool:
     words = statement.casefold()
     denied = any(
-        phrase in words
-        for phrase in ("no ", "don't have", "do not have", "without", "lack")
+        phrase in words for phrase in ("no ", "don't have", "do not have", "without", "lack")
     )
     return gear in words and denied

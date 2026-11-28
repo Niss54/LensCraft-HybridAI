@@ -15,7 +15,7 @@ Six days left, solo, photographs still the product.
 | 1 | Pin `google-adk>=2.7,<3` in [`pyproject.toml:7`](../backend/pyproject.toml) | **SHIP** | 0.1 | `SequentialAgent` and `ParallelAgent` are `@deprecated` "will be removed", and the pin is unbounded. A `uv sync` can delete the Analyst's skeleton. |
 | 2 | Actually give each lens its own image, via one `before_model_callback` | **SHIP** | 1.5 | Decision 18 says the lenses differ in input. They do not. This makes the claim true and drops ~18% of Analyst input tokens. |
 | 3 | Guard the panel with an `ANALYSING` status before the model calls run | **SHIP** | 1 | Idempotent on write, not on cost. A redelivery today re-pays four to six model calls. |
-| 4 | Delete two false words from [`FramePage.vue:281`](../frontend/src/pages/FramePage.vue) | **SHIP** | 0.2 | The page tells the photographer the elements are "weighted" (inert) "and averaged" (one rater each). |
+| 4 | Delete two false words from [`ShotPage.vue`](../frontend/src/pages/ShotPage.vue) (formerly `FramePage.vue:281`) | **SHIP** | 0.2 | The page tells the photographer the elements are "weighted" (inert) "and averaged" (one rater each). |
 | 5 | Correct decision 19 and the [`crop.py`](../backend/app/agents/crop.py) docstring | **SHIP** | 0.25 | Its first clause is false in ADK 2.7.1. Keep the loop; stop justifying it with a stale constraint. |
 | 6 | `domain/panel_stats.py` — the additive model, as a test | **SHIP IF TIME** | 2–3 | Makes exactly one thing falsifiable, from data already on disk. |
 | 7 | Token accounting via `after_model_callback` | **SHIP IF TIME** | 1 | Same mechanism as #2; turns an estimated cost into a measured one. |

@@ -641,7 +641,9 @@ def direction_for(profile: Profile) -> ExperimentDirection | None:
     bucket = narrowest.dominant
     count = narrowest.counts.get(bucket, 0)
     authority = (
-        "LensCraft saw" if narrowest.dimension.source == "model read" else "LensCraft read from the files"
+        "LensCraft saw"
+        if narrowest.dimension.source == "model read"
+        else "LensCraft read from the files"
     )
     citation = f"{authority} {bucket} in {count} of {narrowest.n} Shots."
     if narrowest.never_used:

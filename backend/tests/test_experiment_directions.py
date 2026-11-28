@@ -65,8 +65,7 @@ async def test_keeper_updates_taste_evidence_without_silently_creating_an_experi
     assert kept.json()["kept_at"] is not None
     assert await repo.open_experiment(ctx.store, user.id) is None
     states = {
-        state.technique_id: state
-        for state in await repo.list_technique_states(ctx.store, user.id)
+        state.technique_id: state for state in await repo.list_technique_states(ctx.store, user.id)
     }
     assert states["leading_lines"].positive_keeper_shots == 1
     events = await repo.list_events(ctx.store, user.id)

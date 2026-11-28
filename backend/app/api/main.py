@@ -124,6 +124,7 @@ async def health():
         "models": {
             "flash": settings.model_flash,
             "live": settings.model_live,
+            "hybrid_fallback": settings.hybrid_client_model,
         },
         "pipeline": "in-process" if settings.in_process_pipeline else "pubsub",
         "region": settings.gcp_location,

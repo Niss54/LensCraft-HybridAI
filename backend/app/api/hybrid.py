@@ -85,9 +85,7 @@ def _build_status(
         HybridTechniqueItem(
             technique_id=tid,
             name=(
-                taxonomy.BY_ID[tid].name
-                if tid in taxonomy.BY_ID
-                else tid.replace("_", " ").title()
+                taxonomy.BY_ID[tid].name if tid in taxonomy.BY_ID else tid.replace("_", " ").title()
             ),
         )
         for tid in (quick_read.techniques if quick_read else [])
@@ -109,9 +107,7 @@ def _build_status(
             complete=analysis is not None,
             model=analysis.model if analysis else settings.model_flash,
             corroborated_count=(
-                sum(1 for item in analysis.techniques if item.agreement >= 2)
-                if analysis
-                else 0
+                sum(1 for item in analysis.techniques if item.agreement >= 2) if analysis else 0
             ),
         ),
         overall_mode=overall,

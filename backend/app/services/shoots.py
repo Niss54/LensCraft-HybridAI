@@ -51,22 +51,14 @@ async def latest(ctx: Context, user_id: str) -> Shoot | None:
 async def latest_record(ctx: Context, user_id: str) -> ShootRecord | None:
     """Newest immutable Shoot Record by its Shoot's capture time."""
     records = await repo.list_shoot_records(ctx.store, user_id)
-    shoots_by_id = {
-        shoot.id: shoot for shoot in await repo.list_shoots(ctx.store, user_id)
-    }
+    shoots_by_id = {shoot.id: shoot for shoot in await repo.list_shoots(ctx.store, user_id)}
     eligible = [
-        record
-        for record in records
-        if not await _has_superseded_member(ctx, record.shot_ids)
+        record for record in records if not await _has_superseded_member(ctx, record.shot_ids)
     ]
 
     def capture_order(record: ShootRecord) -> tuple[datetime, int, datetime, str]:
         shoot = shoots_by_id.get(record.shoot_id)
-        captured_at = (
-            (shoot.last_capture_at or shoot.started_at)
-            if shoot is not None
-            else None
-        )
+        captured_at = (shoot.last_capture_at or shoot.started_at) if shoot is not None else None
         return (
             captured_at or datetime.min.replace(tzinfo=UTC),
             record.revision,

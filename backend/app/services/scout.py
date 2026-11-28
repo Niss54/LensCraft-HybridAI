@@ -134,7 +134,15 @@ async def issue(
     )
     critiques = await _recent_critiques(ctx, user_id)
 
-    research = await agent.research(technique)
+    try:
+        research = await agent.research(technique)
+    except Exception as error:  # noqa: BLE001 — web research is optional; write_prompt supports empty notes
+        logger.warning(
+            "scout research unavailable for %s; continuing without grounded references: %s",
+            technique.id,
+            error,
+        )
+        research = agent.Research(notes="", references=[])
     out = await agent.write(
         technique,
         why,

@@ -1,6 +1,7 @@
 """Google identity for web sessions and native Android device sessions."""
 
 import asyncio
+import secrets
 from datetime import datetime
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
@@ -39,7 +40,7 @@ async def login(request: Request):
 
 
 @router.get("/callback")
-async def callback(request: Request):
+async def callback(request: Request, ctx: Context = Depends(get_context)):
     try:
         token = await oauth.google.authorize_access_token(request)
     except OAuthError as exc:
@@ -56,11 +57,11 @@ async def callback(request: Request):
         "picture": claims.get("picture", ""),
     }
     request.session[SESSION_USER_KEY] = session_user
-    await _remember(session_user, token)
+    await _remember(session_user, token, ctx=ctx)
     return RedirectResponse(settings.frontend_origin)
 
 
-async def _remember(session_user: dict, token: dict | None) -> None:
+async def _remember(session_user: dict, token: dict | None, ctx: Context | None = None) -> None:
     """Upsert the user record; keep the Drive refresh token out of Firestore.
 
     Google only returns a refresh token on the consent screen (prompt=consent),
@@ -69,15 +70,15 @@ async def _remember(session_user: dict, token: dict | None) -> None:
     """
     from app.api.deps import get_context
 
-    ctx = get_context()
-    existing = await repo.find_user(ctx.store, session_user["id"])
+    active = ctx or get_context()
+    existing = await repo.find_user(active.store, session_user["id"])
     user = existing or User(id=session_user["id"], email=session_user["email"])
     user.name = session_user.get("name", "") or user.name
     user.picture = session_user.get("picture", "") or user.picture
-    await repo.put_user(ctx.store, user)
+    await repo.put_user(active.store, user)
 
-    if token and token.get("refresh_token"):
-        await ctx.tokens.put(
+    if token and token.get("refresh_token") and active.tokens is not None:
+        await active.tokens.put(
             user.id,
             {
                 "refresh_token": token["refresh_token"],
@@ -107,7 +108,7 @@ class DevLogin(BaseModel):
 
 
 @router.post("/dev-login")
-async def dev_login(body: DevLogin, request: Request):
+async def dev_login(body: DevLogin, request: Request, ctx: Context = Depends(get_context)):
     """Sign in without Google, for local development only.
 
     Guarded by ``settings.dev_login_allowed``, which requires an explicit opt-in flag
@@ -127,7 +128,34 @@ async def dev_login(body: DevLogin, request: Request):
         "name": body.name or email.split("@")[0],
         "picture": "",
     }
-    await _remember(request.session[SESSION_USER_KEY], None)
+    await _remember(request.session[SESSION_USER_KEY], None, ctx=ctx)
+    return request.session[SESSION_USER_KEY]
+
+
+class JudgeLogin(BaseModel):
+    passcode: str
+
+
+@router.post("/judge-login")
+async def judge_login(body: JudgeLogin, request: Request, ctx: Context = Depends(get_context)):
+    """Sign in to the dedicated hackathon judge workspace using a configured passcode."""
+    expected = settings.judge_access_code.strip()
+    if not expected:
+        raise HTTPException(404, "not found")
+
+    provided = body.passcode.strip()
+    if not provided or not secrets.compare_digest(
+        provided.encode("utf-8"), expected.encode("utf-8")
+    ):
+        raise HTTPException(403, "Invalid judge access code")
+
+    request.session[SESSION_USER_KEY] = {
+        "id": "judge-demo",
+        "email": "judge@lenscraft.demo",
+        "name": "Hackathon Judge",
+        "picture": "",
+    }
+    await _remember(request.session[SESSION_USER_KEY], None, ctx=ctx)
     return request.session[SESSION_USER_KEY]
 
 
@@ -137,6 +165,7 @@ async def auth_config():
     return {
         "google": bool(settings.google_client_id),
         "dev_login": settings.dev_login_allowed,
+        "judge_demo": bool(settings.judge_access_code.strip()),
     }
 
 

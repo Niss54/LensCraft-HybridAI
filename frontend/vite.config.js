@@ -14,6 +14,8 @@ export default defineConfig({
       '/api': { target: process.env.SHOOTS_API_TARGET || 'http://localhost:8000', changeOrigin: true },
       '/auth': { target: process.env.SHOOTS_API_TARGET || 'http://localhost:8000', changeOrigin: true },
       '/drive': { target: process.env.SHOOTS_API_TARGET || 'http://localhost:8000', changeOrigin: true },
+      '/privacy': { target: process.env.SHOOTS_API_TARGET || 'http://localhost:8000', changeOrigin: true },
+      '/terms': { target: process.env.SHOOTS_API_TARGET || 'http://localhost:8000', changeOrigin: true },
     },
   },
   test: {

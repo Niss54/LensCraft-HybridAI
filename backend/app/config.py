@@ -177,6 +177,8 @@ class Settings(BaseSettings):
     #: Set from the environment; ``infra/deploy.sh`` passes it into the service.
     drive_service_account: str = ""
     allow_dev_login: bool = False
+    #: Optional secret passcode enabling /auth/judge-login for hackathon reviewers.
+    judge_access_code: str = ""
     render_external_url: str = ""
     railway_public_domain: str = ""
     railway_static_url: str = ""

@@ -1,0 +1,112 @@
+"""End-to-end integration checks for Judge Demo passcode access and public legal routes."""
+
+from io import BytesIO
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app.api import deps, legal, main
+from app.config import settings
+from app.domain.entities import RecordMode
+from app.infra import repository as repo
+from app.infra.bus import InProcessBus
+from app.infra.storage import LocalBlobStore
+from app.infra.store import InMemoryStore
+from app.services.context import Context
+
+
+def _ctx(tmp_path: Path) -> Context:
+    return Context(
+        store=InMemoryStore(),
+        blobs=LocalBlobStore(tmp_path / "blobs"),
+        bus=InProcessBus(),
+        drive=None,
+        tokens=None,
+    )
+
+
+async def test_judge_login_flow_and_isolation(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path)
+    monkeypatch.setattr(settings, "allow_dev_login", False)
+    monkeypatch.setattr(settings, "judge_access_code", "")
+    monkeypatch.setattr(settings, "google_client_id", "test-google-client-id")
+
+    main.app.dependency_overrides[deps.get_context] = lambda: ctx
+    try:
+        with TestClient(main.app) as client:
+            cfg_off = client.get("/auth/config")
+            assert cfg_off.status_code == 200
+            assert cfg_off.json() == {"google": True, "dev_login": False, "judge_demo": False}
+
+            disabled = client.post("/auth/judge-login", json={"passcode": "anything"})
+            assert disabled.status_code == 404
+
+            monkeypatch.setattr(settings, "judge_access_code", "LensJudge-2026")
+            cfg_on = client.get("/auth/config")
+            assert cfg_on.status_code == 200
+            assert cfg_on.json()["judge_demo"] is True
+            assert "LensJudge-2026" not in cfg_on.text
+
+            bad = client.post("/auth/judge-login", json={"passcode": "wrong-code"})
+            assert bad.status_code == 403
+            assert client.get("/auth/me").status_code == 401
+
+            ok = client.post("/auth/judge-login", json={"passcode": "LensJudge-2026"})
+            assert ok.status_code == 200, ok.text
+            assert ok.json()["id"] == "judge-demo"
+            assert ok.json()["email"] == "judge@lenscraft.demo"
+
+            me = client.get("/api/me")
+            assert me.status_code == 200, me.text
+            assert me.json()["record_mode"] == "real"
+
+            snapshot = client.get("/api/mobile/snapshot")
+            assert snapshot.status_code == 200, snapshot.text
+
+            pair = client.post("/api/pair")
+            assert pair.status_code == 200, pair.text
+            assert len(pair.json()["code"]) == 6
+
+            buf = BytesIO()
+            Image.new("RGB", (64, 64), color=(180, 140, 90)).save(buf, format="JPEG")
+            upload = client.post(
+                "/api/ingress/shots",
+                files={"file": ("judge_sample.jpg", buf.getvalue(), "image/jpeg")},
+                data={"source_id": "judge_web_upload_1"},
+            )
+            assert upload.status_code == 200, upload.text
+            assert upload.json()["shot_id"]
+    finally:
+        main.app.dependency_overrides.clear()
+
+    saved = await repo.find_user(ctx.store, "judge-demo")
+    assert saved is not None
+    assert saved.record_mode is RecordMode.REAL
+
+
+def test_legal_pages_render_even_when_spa_catch_all_is_mounted(tmp_path):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html><body>SPA SHELL</body></html>", encoding="utf-8")
+
+    app = FastAPI()
+    app.include_router(legal.router)
+    main.mount_frontend(app, dist=dist)
+
+    with TestClient(app) as client:
+        privacy = client.get("/privacy")
+        assert privacy.status_code == 200
+        assert "text/html" in privacy.headers["content-type"]
+        assert "Privacy Policy" in privacy.text
+        assert "SPA SHELL" not in privacy.text
+
+        terms = client.get("/terms")
+        assert terms.status_code == 200
+        assert "Terms of Service" in terms.text
+        assert "SPA SHELL" not in terms.text
+
+        spa_route = client.get("/login")
+        assert spa_route.status_code == 200
+        assert "SPA SHELL" in spa_route.text

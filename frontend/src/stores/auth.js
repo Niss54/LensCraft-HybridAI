@@ -16,6 +16,10 @@ export const useAuthStore = defineStore('auth', {
   },
 
   actions: {
+    async fetchConfig() {
+      return api.get('/auth/config')
+    },
+
     async fetchMe() {
       this.loading = true
       try {
@@ -30,6 +34,16 @@ export const useAuthStore = defineStore('auth', {
 
     login() {
       window.location.href = '/auth/login'
+    },
+
+    async devLogin(email) {
+      await api.post('/auth/dev-login', { email })
+      await this.fetchMe()
+    },
+
+    async judgeLogin(passcode) {
+      await api.post('/auth/judge-login', { passcode })
+      await this.fetchMe()
     },
 
     async logout() {

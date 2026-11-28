@@ -20,6 +20,7 @@ from app.api import (
     hybrid,
     ingress,
     inspirations,
+    legal,
     live,
     memory,
     mobile,
@@ -65,6 +66,7 @@ async def unhandled(request: Request, exc: Exception) -> JSONResponse:
 
 app.include_router(auth.router)
 app.include_router(account.router)
+app.include_router(legal.router)
 app.include_router(app_links.router)
 app.include_router(capture_sessions.router)
 app.include_router(deconstructions.router)

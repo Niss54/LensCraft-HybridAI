@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.api.auth import current_user
-from app.api.deps import get_context
+from app.api.deps import ensure_session_user, get_context
 from app.config import settings
 from app.domain.entities import (
     CaptureSessionStatus,
@@ -59,6 +59,7 @@ async def receive_shot(
     if not mime.startswith(("image/", "video/")):
         raise HTTPException(415, "image and video files only")
     user_id = session_user["id"]
+    await ensure_session_user(ctx, session_user)
     automatic_camera = ":external:" in source_id
     if source_role is SourceRole.INSPIRATION and (
         automatic_camera or capture_session_id or experiment_id

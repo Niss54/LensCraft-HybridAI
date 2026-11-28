@@ -1,6 +1,7 @@
 """Optional native Drive authorization, separate from Google sign-in."""
 
 import asyncio
+import contextlib
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -109,9 +110,10 @@ async def disconnect_drive(
         and token
         and settings.drive_service_account
     ):
-        await UserDrive(user_credentials(token)).unshare_with(
-            user.drive_folder_id, settings.drive_service_account
-        )
+        with contextlib.suppress(Exception):
+            await UserDrive(user_credentials(token)).unshare_with(
+                user.drive_folder_id, settings.drive_service_account
+            )
     await ctx.tokens.delete(user.id)
     user.drive_folder_id = ""
     user.drive_channel = None

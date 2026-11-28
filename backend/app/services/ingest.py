@@ -40,7 +40,7 @@ from app.imaging.grid_overlay import apply_grid
 from app.imaging.tone import measure as measure_tone
 from app.infra import repository as repo
 from app.infra.bus import TOPICS
-from app.infra.drive import DriveFile
+from app.infra.drive import DriveFile, GoogleDriveClient, UserDrive, user_credentials
 from app.infra.storage import GRIDDED, ORIGINAL, SHEET, THUMB, blob_path, extension_for
 from app.services import runs, shoots
 from app.services.context import Context
@@ -57,6 +57,21 @@ class PermanentMediaError(ValueError):
     """The downloaded bytes are proven unreadable or unsupported."""
 
 
+async def _drive_for(ctx: Context, user_id: str):
+    """Prefer the user's OAuth Drive client on deployments without reader SA credentials."""
+    if settings.drive_local_folder or (
+        ctx.drive is not None and not isinstance(ctx.drive, GoogleDriveClient)
+    ):
+        return ctx.drive
+    if ctx.tokens is not None and (
+        not settings.drive_service_account or not settings.use_vertex_ai
+    ):
+        token = await ctx.tokens.get(user_id)
+        if token and token.get("refresh_token"):
+            return UserDrive(user_credentials(token))
+    return ctx.drive
+
+
 # --- sync -------------------------------------------------------------------
 
 
@@ -64,7 +79,10 @@ async def sync(ctx: Context, user: User) -> list[Shot]:
     """Create NEW shots for files in the folder we have not seen. Returns them."""
     if not user.drive_folder_id:
         return []
-    files = await ctx.drive.list_media(user.drive_folder_id)
+    drive = await _drive_for(ctx, user.id)
+    if drive is None:
+        return []
+    files = await drive.list_media(user.drive_folder_id)
     created: list[Shot] = []
     for file in files:
         inspiration_id = repo.source_inspiration_id_for(
@@ -135,7 +153,10 @@ async def ingest(ctx: Context, message: dict) -> None:
         if ORIGINAL in shot.blobs:
             data = await ctx.blobs.read(shot.blobs[ORIGINAL])
         elif shot.drive_file_id:
-            data = await ctx.drive.download(shot.drive_file_id)
+            drive = await _drive_for(ctx, shot.user_id)
+            if drive is None:
+                raise RuntimeError(f"Drive adapter is unavailable for {shot.id}")
+            data = await drive.download(shot.drive_file_id)
         else:
             raise FileNotFoundError(f"no original bytes for {shot.id}")
         if shot.kind is ShotKind.VIDEO:

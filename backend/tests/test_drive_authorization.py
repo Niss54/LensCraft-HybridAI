@@ -89,3 +89,25 @@ async def test_native_drive_code_must_match_and_disconnect_preserves_files(tmp_p
             assert (await repo.get_user(ctx.store, user_id)).drive_folder_id == ""
     finally:
         main.app.dependency_overrides.clear()
+
+
+async def test_ingest_drive_for_uses_user_oauth_when_service_account_unavailable(
+    tmp_path, monkeypatch
+):
+    from app.infra.drive import GoogleDriveClient, UserDrive
+    from app.services import ingest
+
+    monkeypatch.setattr(settings, "drive_local_folder", "")
+    monkeypatch.setattr(settings, "drive_service_account", "")
+    monkeypatch.setattr(settings, "use_vertex_ai", False)
+    tokens = LocalTokenStore(tmp_path / "tokens")
+    await tokens.put("u-oauth", {"refresh_token": "r-tok", "access_token": "a-tok", "scope": "s"})
+    ctx = Context(
+        store=InMemoryStore(),
+        blobs=LocalBlobStore(tmp_path / "blobs"),
+        bus=InProcessBus(),
+        drive=GoogleDriveClient(),
+        tokens=tokens,
+    )
+    chosen = await ingest._drive_for(ctx, "u-oauth")
+    assert isinstance(chosen, UserDrive)

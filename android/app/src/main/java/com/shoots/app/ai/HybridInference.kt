@@ -43,13 +43,14 @@ object HybridInference {
     private const val TAG = "HybridInference"
     const val CLOUD_FALLBACK_MODEL = "gemini-3.8-flash"
     const val SECONDARY_CLOUD_MODEL = "gemini-3-flash-preview"
+    const val TERTIARY_CLOUD_MODEL = "gemini-3.5-flash-lite"
     const val ON_DEVICE_MODEL = "gemini-nano"
     private const val MAX_IMAGE_EDGE = 1024
 
     private val warmupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
     private var generativeModel: GenerativeModel? = null
-    private var secondaryCloudModel: GenerativeModel? = null
+    private var cloudBackupModels: List<Pair<String, GenerativeModel>> = emptyList()
     private var initialized = false
 
     @Serializable
@@ -98,11 +99,11 @@ object HybridInference {
                 modelName = CLOUD_FALLBACK_MODEL,
                 onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE),
             )
-            val backupModel = firebaseAI.generativeModel(
-                modelName = SECONDARY_CLOUD_MODEL,
-            )
+            val backups = listOf(SECONDARY_CLOUD_MODEL, TERTIARY_CLOUD_MODEL).map { name ->
+                name to firebaseAI.generativeModel(modelName = name)
+            }
             generativeModel = model
-            secondaryCloudModel = backupModel
+            cloudBackupModels = backups
             initialized = true
             warmupScope.launch {
                 runCatching { model.onDeviceExtension?.warmUp() }
@@ -145,18 +146,19 @@ object HybridInference {
         val model = generativeModel ?: return null
         return withContext(Dispatchers.IO) {
             try {
-                inferQuickRead(model, bitmap, CLOUD_FALLBACK_MODEL)
+                inferQuickRead(model, bitmap, CLOUD_FALLBACK_MODEL, false)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.w(TAG, "Primary hybrid read failed ($CLOUD_FALLBACK_MODEL): ${e.message}", e)
-                val backup = secondaryCloudModel ?: return@withContext null
-                try {
-                    inferQuickRead(backup, bitmap, SECONDARY_CLOUD_MODEL)
-                } catch (backupError: Exception) {
-                    if (backupError is kotlinx.coroutines.CancellationException) throw backupError
-                    Log.e(TAG, "Secondary cloud read failed ($SECONDARY_CLOUD_MODEL): ${backupError.message}", backupError)
-                    null
+                for ((backupName, backupModel) in cloudBackupModels) {
+                    try {
+                        return@withContext inferQuickRead(backupModel, bitmap, backupName, true)
+                    } catch (backupError: Exception) {
+                        if (backupError is kotlinx.coroutines.CancellationException) throw backupError
+                        Log.w(TAG, "Backup cloud read failed ($backupName): ${backupError.message}", backupError)
+                    }
                 }
+                null
             }
         }
     }
@@ -165,6 +167,7 @@ object HybridInference {
         model: GenerativeModel,
         bitmap: Bitmap,
         defaultCloudModel: String,
+        forceInCloud: Boolean,
     ): QuickRead {
         val started = SystemClock.elapsedRealtime()
         val response = model.generateContent(
@@ -177,7 +180,7 @@ object HybridInference {
         val source = when (response.inferenceSource) {
             InferenceSource.ON_DEVICE -> "on_device"
             InferenceSource.IN_CLOUD -> "in_cloud"
-            else -> if (defaultCloudModel == SECONDARY_CLOUD_MODEL) "in_cloud" else "unknown"
+            else -> if (forceInCloud) "in_cloud" else "unknown"
         }
         val modelName = if (source == "on_device") {
             ON_DEVICE_MODEL

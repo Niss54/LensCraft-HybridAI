@@ -61,6 +61,17 @@ describe('ConnectStep', () => {
     expect(wrapper.text()).toMatch(/Phone Source and direct upload work without Drive/i)
     expect(wrapper.find('button').text()).toBe('Connect optional Drive')
   })
+
+  it('shows inline error feedback next to the button when Drive connect fails', async () => {
+    const store = useShootsStore()
+    store.connect = async () => {
+      store.error = 'Google Drive access expired.'
+      return null
+    }
+    const wrapper = render(ConnectStep)
+    await wrapper.find('button').trigger('click')
+    expect(wrapper.find('[role="alert"]').text()).toContain('Google Drive access expired.')
+  })
 })
 
 describe('NowPage Drive independence', () => {

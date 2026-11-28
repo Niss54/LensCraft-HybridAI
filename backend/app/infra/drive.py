@@ -172,6 +172,45 @@ def _to_drive_file(item: dict) -> DriveFile:
     )
 
 
+def _list_folder_media(svc: Any, folder_id: str) -> list[DriveFile]:
+    out: list[DriveFile] = []
+    token = None
+    while True:
+        resp = (
+            svc.files()
+            .list(
+                q=f"'{folder_id}' in parents and trashed = false",
+                fields=f"nextPageToken, files({FIELDS})",
+                pageSize=200,
+                pageToken=token,
+                supportsAllDrives=True,
+                includeItemsFromAllDrives=True,
+            )
+            .execute()
+        )
+        out.extend(_to_drive_file(f) for f in resp.get("files", []))
+        token = resp.get("nextPageToken")
+        if not token:
+            return [f for f in out if f.is_media]
+
+
+def format_drive_error(
+    error: Exception, default: str = "Google Drive request failed."
+) -> tuple[int, str]:
+    """Translate Google Drive API / OAuth errors into clear HTTP status & copy."""
+    message = str(error)
+    lower = message.lower()
+    if "invalid_grant" in lower or "token has been expired or revoked" in lower or "401" in lower:
+        return 409, "Google Drive access expired. Sign out and sign in again to reconnect."
+    if "insufficient" in lower or "accessnotconfigured" in lower:
+        return 409, "Google Drive permission is missing or disabled for this project."
+    if "cannotinvitenongoogleuser" in lower:
+        return 400, "The configured Drive reader service account does not exist as a Google user."
+    if "ratelimitexceeded" in lower or "429" in lower or "503" in lower:
+        return 503, "Google Drive is temporarily busy. Please try again in a moment."
+    return 502, default
+
+
 class GoogleDriveClient:
     def __init__(self, credentials: Any = None):
         self._credentials = credentials
@@ -182,29 +221,7 @@ class GoogleDriveClient:
         return _service(self._credentials)
 
     async def list_media(self, folder_id: str) -> list[DriveFile]:
-        def run() -> list[DriveFile]:
-            svc = self._svc()
-            out: list[DriveFile] = []
-            token = None
-            while True:
-                resp = (
-                    svc.files()
-                    .list(
-                        q=f"'{folder_id}' in parents and trashed = false",
-                        fields=f"nextPageToken, files({FIELDS})",
-                        pageSize=200,
-                        pageToken=token,
-                        supportsAllDrives=True,
-                        includeItemsFromAllDrives=True,
-                    )
-                    .execute()
-                )
-                out.extend(_to_drive_file(f) for f in resp.get("files", []))
-                token = resp.get("nextPageToken")
-                if not token:
-                    return [f for f in out if f.is_media]
-
-        return await asyncio.to_thread(run)
+        return await asyncio.to_thread(_list_folder_media, self._svc(), folder_id)
 
     async def get_file(self, file_id: str) -> DriveFile:
         def run() -> DriveFile:
@@ -314,6 +331,32 @@ class UserDrive:
             while not done:
                 _, done = downloader.next_chunk()
             return buffer.getvalue()
+
+        return await asyncio.to_thread(run)
+
+    async def list_media(self, folder_id: str) -> list[DriveFile]:
+        return await asyncio.to_thread(_list_folder_media, _service(self._credentials), folder_id)
+
+    async def find_folder(self, name: str, parent_id: str = "") -> str:
+        """Find an existing non-trashed folder accessible under drive.file."""
+
+        def run() -> str:
+            escaped = name.replace("\\", "\\\\").replace("'", "\\'")
+            clauses = [
+                f"mimeType = '{FOLDER_MIME}'",
+                f"name = '{escaped}'",
+                "trashed = false",
+            ]
+            if parent_id:
+                clauses.append(f"'{parent_id}' in parents")
+            resp = (
+                _service(self._credentials)
+                .files()
+                .list(q=" and ".join(clauses), fields="files(id)", pageSize=5)
+                .execute()
+            )
+            files = resp.get("files", [])
+            return files[0]["id"] if files else ""
 
         return await asyncio.to_thread(run)
 

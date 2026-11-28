@@ -294,3 +294,18 @@ def test_the_previous_frame_is_chosen_by_the_photographers_own_mark_not_by_a_num
         reverse=True,
     )
     assert [p[0].id for p in ranked] == ["kept", "corroborated", "scored"]
+
+
+async def test_write_review_skips_cleanly_without_token_store(tmp_path, monkeypatch):
+    monkeypatch.setattr(scribe.settings, "drive_local_folder", "")
+    ctx = await seed(str(tmp_path), with_verdict=False)
+    no_tokens_ctx = Context(
+        store=ctx.store,
+        blobs=ctx.blobs,
+        bus=ctx.bus,
+        drive=ctx.drive,
+        tokens=None,
+    )
+    assert await scribe.write_review(no_tokens_ctx, {"shot_id": "shot_1"}) is None
+    events = await repo.list_events(ctx.store, "u1")
+    assert any(e.agent == "scribe" and e.stage == "write_skipped" for e in events)

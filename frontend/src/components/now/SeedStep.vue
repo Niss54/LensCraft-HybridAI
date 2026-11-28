@@ -11,7 +11,7 @@ import { useShootsStore } from '@/stores/shoots'
 export default {
   name: 'SeedStep',
   computed: {
-    ...mapState(useShootsStore, ['seeding']),
+    ...mapState(useShootsStore, ['seeding', 'busy']),
   },
   methods: {
     ...mapActions(useShootsStore, ['seed', 'openDrivePicker']),
@@ -43,8 +43,13 @@ export default {
             Choose Shots
             <input type="file" accept="image/*,video/*" multiple class="hidden" @change="onPick" />
           </label>
-          <button type="button" class="btn-quiet mt-2 w-full" @click="openDrivePicker('mine')">
-            Choose from Google Drive
+          <button
+            type="button"
+            class="btn-quiet mt-2 w-full"
+            :disabled="Boolean(busy)"
+            @click="openDrivePicker('mine')"
+          >
+            {{ busy === 'drive-import' ? 'Opening Drive…' : 'Choose from Google Drive' }}
           </button>
           <p class="mt-3 t-meta">They enter LensCraft directly. Drive is optional.</p>
         </div>

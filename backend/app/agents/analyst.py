@@ -183,6 +183,7 @@ class PanelResult:
     synthesis: SynthesisOut | None = None
     #: Seconds each lens took; missing lenses are absent.
     latency: dict[str, float] = field(default_factory=dict)
+    model_used: str = ""
 
 
 # --- agents ---------------------------------------------------------------------
@@ -387,6 +388,7 @@ async def analyse(shot: Shot, gridded_png: bytes, clean_jpeg: bytes) -> PanelRes
         reads=reads,
         synthesis=result.outputs.get("synthesis"),
         latency={k: v for k, v in result.latency.items() if k in panel.PANEL},
+        model_used=result.model_used or settings.model_flash,
     )
 
 
@@ -495,7 +497,7 @@ def validate(shot: Shot, result: PanelResult) -> Analysis:
     return Analysis(
         shot_id=shot.id,
         user_id=shot.user_id,
-        model=settings.model_flash,
+        model=result.model_used or settings.model_flash,
         prompt_version=prompts.bundle_version(
             (*ANALYST_PROMPTS, "scrub") if shot.kind.value == "video" else ANALYST_PROMPTS
         ),

@@ -2,9 +2,10 @@ import { acceptHMRUpdate, defineStore } from 'pinia'
 
 import api from '@/api'
 import { downloadImages, storyPageFilename } from '@/downloads'
-import { isHybridConfigured, quickShotRead } from '@/firebase'
+import { formatHybridError, isHybridConfigured, quickShotRead } from '@/firebase'
 
 const POLL_MS = 5000
+const ACTIVE_POLL_MS = 1500
 
 /**
  * Everything the dashboard shows, in one store. The backend is the truth;
@@ -164,13 +165,21 @@ export const useShootsStore = defineStore('shoots', {
 
     startPolling() {
       this.stopPolling()
-      this.timer = setInterval(() => {
-        if (document.visibilityState === 'visible') this.poll()
-      }, POLL_MS)
+      const scheduleNext = () => {
+        const delay =
+          this.working.length > 0 || this.busy === 'seed' || this.busy === 'shoot'
+            ? ACTIVE_POLL_MS
+            : POLL_MS
+        this.timer = setTimeout(async () => {
+          if (document.visibilityState === 'visible') await this.poll()
+          if (this.timer !== null) scheduleNext()
+        }, delay)
+      }
+      scheduleNext()
     },
 
     stopPolling() {
-      if (this.timer) clearInterval(this.timer)
+      if (this.timer) clearTimeout(this.timer)
       this.timer = null
     },
 
@@ -583,7 +592,7 @@ export const useShootsStore = defineStore('shoots', {
         }
         return status
       } catch (error) {
-        this.hybridErrors[shotId] = error.message
+        this.hybridErrors[shotId] = formatHybridError(error)
         return null
       } finally {
         this.hybridBusy[shotId] = false

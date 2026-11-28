@@ -263,6 +263,20 @@ async def test_in_process_bus_runs_handlers_and_isolates_failures():
     assert sorted(seen) == [1, 2]
 
 
+async def test_in_process_bus_drain_does_not_livelock_on_done_tasks():
+    bus = InProcessBus()
+    completed = []
+
+    async def fast(message):
+        completed.append(message["id"])
+
+    bus.subscribe("t", fast)
+    await bus.publish("t", {"id": "fast"})
+    await asyncio.sleep(0.01)  # Task completes before drain() is called, done_callback may lag.
+    await asyncio.wait_for(bus.drain(), timeout=1.0)
+    assert completed == ["fast"]
+
+
 async def test_file_store_survives_a_restart(tmp_path):
     path = tmp_path / "store.json"
     first = FileStore(path)

@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from app.agents import preflight as preflight_agent
 from app.api.auth import current_user
-from app.api.deps import get_context
+from app.api.deps import ensure_session_user, get_context
 from app.config import settings
 from app.domain import taxonomy
 from app.domain.entities import (
@@ -32,7 +32,14 @@ from app.domain.entities import (
 from app.imaging import canvas
 from app.infra import repository as repo
 from app.infra.bus import TOPICS
-from app.infra.drive import DriveClient, DriveFile, UserDrive, picker_access_token, user_credentials
+from app.infra.drive import (
+    DriveClient,
+    DriveFile,
+    UserDrive,
+    format_drive_error,
+    picker_access_token,
+    user_credentials,
+)
 from app.infra.storage import ORIGINAL, blob_path, extension_for
 from app.services import ingest, runs, source_authority, watch
 from app.services.context import Context
@@ -86,16 +93,7 @@ class ImportResponse(BaseModel):
 
 
 async def _load_user(ctx: Context, session_user: dict) -> User:
-    user = await repo.find_user(ctx.store, session_user["id"])
-    if user is None:
-        user = User(
-            id=session_user["id"],
-            email=session_user.get("email", ""),
-            name=session_user.get("name", ""),
-            picture=session_user.get("picture", ""),
-        )
-        await repo.put_user(ctx.store, user)
-    return user
+    return await ensure_session_user(ctx, session_user)
 
 
 @router.post("/connect", response_model=ConnectResponse)
@@ -118,19 +116,39 @@ async def connect(session_user: dict = Depends(current_user), ctx: Context = Dep
         return ConnectResponse(
             folder_id=user.drive_folder_id,
             folder_url=_folder_url(user.drive_folder_id),
-            reader=settings.drive_service_account,
-            mode="google",
+            reader=settings.drive_service_account or "user_oauth",
+            mode="google" if settings.drive_service_account else "user_oauth",
         )
 
-    token = await ctx.tokens.get(user.id)
+    token = await ctx.tokens.get(user.id) if ctx.tokens else None
     if not token or not token.get("refresh_token"):
         raise HTTPException(
             409, "no Drive token for this user; sign out and sign in again to grant drive.file"
         )
 
     drive = UserDrive(user_credentials(token))
-    folder_id = await drive.create_folder(settings.drive_folder_name)
-    await drive.share_with(folder_id, settings.drive_service_account)
+    try:
+        folder_id = await drive.find_folder(settings.drive_folder_name)
+        if not folder_id:
+            folder_id = await drive.create_folder(settings.drive_folder_name)
+    except Exception as exc:
+        status_code, detail = format_drive_error(
+            exc, "Could not create or open your LensCraft Drive folder."
+        )
+        raise HTTPException(status_code, detail) from exc
+
+    shared_reader = ""
+    if settings.drive_service_account:
+        try:
+            await drive.share_with(folder_id, settings.drive_service_account)
+            shared_reader = settings.drive_service_account
+        except Exception as exc:
+            logger.warning(
+                "drive.connect: reader share with %s skipped for %s: %s",
+                settings.drive_service_account,
+                user.id,
+                exc,
+            )
 
     user.drive_folder_id = folder_id
     await repo.put_user(ctx.store, user)
@@ -139,17 +157,22 @@ async def connect(session_user: dict = Depends(current_user), ctx: Context = Dep
         user.id,
         "drive",
         "connected",
-        {"folder_id": folder_id, "shared_with": settings.drive_service_account},
+        {
+            "folder_id": folder_id,
+            "shared_with": shared_reader,
+            "mode": "google" if shared_reader else "user_oauth",
+        },
     )
-    try:
-        await watch.ensure(ctx, user)
-    except Exception:  # polling still covers the folder; the daily tick retries
-        logger.exception("could not open a Drive channel for %s", user.id)
+    if shared_reader:
+        try:
+            await watch.ensure(ctx, user)
+        except Exception:  # polling still covers the folder; the daily tick retries
+            logger.exception("could not open a Drive channel for %s", user.id)
     return ConnectResponse(
         folder_id=folder_id,
         folder_url=_folder_url(folder_id),
-        reader=settings.drive_service_account,
-        mode="google",
+        reader=shared_reader or "user_oauth",
+        mode="google" if shared_reader else "user_oauth",
     )
 
 
@@ -373,7 +396,11 @@ async def sync(session_user: dict = Depends(current_user), ctx: Context = Depend
     user = await _load_user(ctx, session_user)
     if not user.drive_folder_id:
         raise HTTPException(409, "connect a Drive folder first")
-    shots = await ingest.sync(ctx, user)
+    try:
+        shots = await ingest.sync(ctx, user)
+    except Exception as exc:
+        status_code, detail = format_drive_error(exc, "Could not sync your Drive folder right now.")
+        raise HTTPException(status_code, detail) from exc
     return SyncResponse(queued=len(shots), shot_ids=[s.id for s in shots])
 
 

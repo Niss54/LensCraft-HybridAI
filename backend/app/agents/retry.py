@@ -29,6 +29,13 @@ TRANSIENT_MARKERS = (
     "timed out",
 )
 
+#: Daily RPD caps cannot clear within request-time backoff; fail fast so fallbacks can run.
+DAILY_QUOTA_MARKERS = (
+    "generaterequestsperday",
+    "perday",
+    "per_day",
+)
+
 #: Conditions where retrying only wastes quota — the request itself is wrong.
 PERMANENT_MARKERS = (
     "invalid_argument",
@@ -43,6 +50,21 @@ PERMANENT_MARKERS = (
 )
 
 
+def flatten_exception_text(error: BaseException, seen: set[int] | None = None) -> str:
+    """Collect text across ExceptionGroup children and cause/context chains."""
+    visited = seen if seen is not None else set()
+    if id(error) in visited:
+        return ""
+    visited.add(id(error))
+    parts = [str(error)]
+    for child in getattr(error, "exceptions", ()) or ():
+        parts.append(flatten_exception_text(child, visited))
+    cause = getattr(error, "__cause__", None) or getattr(error, "__context__", None)
+    if cause is not None:
+        parts.append(flatten_exception_text(cause, visited))
+    return " | ".join(part for part in parts if part)
+
+
 def is_transient(error: BaseException) -> bool:
     """Whether waiting and trying again could plausibly succeed.
 
@@ -50,14 +72,16 @@ def is_transient(error: BaseException) -> bool:
     most failures, so the class alone does not distinguish "slow down" from
     "this model does not exist".
     """
-    if isinstance(error, asyncio.CancelledError):
+    if isinstance(error, asyncio.CancelledError) or getattr(error, "no_retry", False):
         return False
     if isinstance(error, TimeoutError | ConnectionError):
         return True
 
-    message = str(error).lower()
+    message = flatten_exception_text(error).lower()
     # Permanent wins: a 400 mentioning "internal" is still a 400.
     if any(marker in message for marker in PERMANENT_MARKERS):
+        return False
+    if any(marker in message for marker in DAILY_QUOTA_MARKERS):
         return False
     return any(marker in message for marker in TRANSIENT_MARKERS)
 

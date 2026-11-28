@@ -88,6 +88,17 @@ def test_an_unrecognised_error_is_not_retried():
     assert is_transient(ValueError("something odd happened")) is False
 
 
+def test_daily_quota_exhaustion_is_not_retried():
+    """Per-day quota caps will not clear within backoff; fail fast so fallback models run."""
+    daily_429 = (
+        "429 RESOURCE_EXHAUSTED. {'error': {'code': 429, 'details': [{'violations': "
+        "[{'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier'}]}]}}"
+    )
+    assert is_transient(Exception(daily_429)) is False
+    grouped_503 = ExceptionGroup("panel", [RuntimeError("503 UNAVAILABLE")])
+    assert is_transient(grouped_503) is True
+
+
 # --- backoff --------------------------------------------------------------
 
 

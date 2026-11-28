@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     #   veo-3.1-fast         Optional manually invoked legacy Director only.
     #   gemini-live-2.5      Voice review of a shot from the phone (Multimodal UX).
     model_flash: str = "gemini-3.7-flash"
+    #: Fast Gemini 3.5+ fallback when the primary model hits daily Free Tier quota or 503 overload.
+    model_flash_fallback: str = "gemini-3.5-flash-lite"
+    #: Thinking level applied to Gemini 3.x Flash agents to avoid multi-minute thought latency.
+    model_thinking_level: str = "LOW"
     model_video: str = "veo-3.1-fast-generate-001"
     model_live: str = "gemini-live-2.5-flash-native-audio"
     #: Client-side Firebase AI Logic fallback model when on-device Gemini Nano

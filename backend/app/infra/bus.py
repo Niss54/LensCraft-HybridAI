@@ -63,7 +63,11 @@ class InProcessBus:
 
     async def drain(self) -> None:
         while self._tasks:
-            await asyncio.gather(*list(self._tasks), return_exceptions=True)
+            pending = [task for task in list(self._tasks) if not task.done()]
+            if not pending:
+                await asyncio.sleep(0)
+                continue
+            await asyncio.gather(*pending, return_exceptions=True)
 
 
 class PubSubBus:

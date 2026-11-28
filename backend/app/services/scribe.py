@@ -279,6 +279,8 @@ async def write_review(
 async def _publisher_for(ctx: Context, user_id: str) -> ReviewPublisher | None:
     if settings.drive_local_folder:
         return LocalReviewPublisher(settings.drive_local_folder)
+    if ctx.tokens is None:
+        return None
     token = await ctx.tokens.get(user_id)
     if not token or not token.get("refresh_token"):
         return None

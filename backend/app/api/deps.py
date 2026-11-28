@@ -232,6 +232,23 @@ def get_context() -> Context:
     return context
 
 
+async def ensure_session_user(ctx: Context, session_user: dict):
+    """Return the Photographer record for an authenticated session, creating it if absent."""
+    from app.domain.entities import User
+    from app.infra import repository as repo
+
+    user = await repo.find_user(ctx.store, session_user["id"])
+    if user is None:
+        user = User(
+            id=session_user["id"],
+            email=session_user.get("email", ""),
+            name=session_user.get("name", ""),
+            picture=session_user.get("picture", ""),
+        )
+        await repo.put_user(ctx.store, user)
+    return user
+
+
 def describe() -> dict:
     """For /api/health: which implementation each port resolved to."""
     return {

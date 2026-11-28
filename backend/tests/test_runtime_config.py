@@ -59,3 +59,38 @@ async def test_local_blob_store_rejects_path_traversal(tmp_path):
     store = LocalBlobStore(tmp_path / "blobs")
     with pytest.raises(ValueError, match="unsafe blob path"):
         await store.read("../../etc/passwd")
+
+
+def test_drive_error_translation_and_fallback_detection(monkeypatch):
+    from app.agents.runtime import (
+        _is_fallback_eligible,
+        _thinking_content_config,
+        _WorkflowBudgetTimeout,
+    )
+    from app.config import settings
+    from app.infra.drive import format_drive_error
+
+    code, msg = format_drive_error(
+        Exception(
+            'HttpError 403 "cannotInviteNonGoogleUser" '
+            "shoots-ingest@lenscraft.iam.gserviceaccount.com"
+        )
+    )
+    assert code == 400
+    assert "service account" in msg.lower()
+
+    code2, msg2 = format_drive_error(Exception("invalid_grant: Token has been expired or revoked."))
+    assert code2 == 409
+    assert "Sign out" in msg2
+
+    monkeypatch.setattr(settings, "model_thinking_level", "LOW")
+    cfg = _thinking_content_config()
+    assert cfg is not None and cfg.thinking_config is not None
+
+    monkeypatch.setattr(settings, "model_flash_fallback", "gemini-3.5-flash-lite")
+    grouped = ExceptionGroup("panel failed", [RuntimeError("429 RESOURCE_EXHAUSTED")])
+    assert _is_fallback_eligible(grouped, "gemini-3-flash-preview") is True
+    assert (
+        _is_fallback_eligible(_WorkflowBudgetTimeout("budget"), "gemini-3-flash-preview") is False
+    )
+    assert _is_fallback_eligible(grouped, "gemini-3.5-flash-lite") is False

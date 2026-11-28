@@ -136,8 +136,22 @@ function initFirebaseHybrid() {
   })
 
   cloudModel = getGenerativeModel(ai, { model: CLOUD_FALLBACK_MODEL })
-  secondaryCloudModel = getGenerativeModel(ai, { model: SECONDARY_CLOUD_MODEL })
+  secondaryCloudModel = [SECONDARY_CLOUD_MODEL, 'gemini-3.5-flash-lite'].map((name) => ({
+    name,
+    model: getGenerativeModel(ai, { model: name }),
+  }))
   return hybridModel
+}
+
+export function formatHybridError(error) {
+  const message = String(error?.message || error || '')
+  if (/genai config not found|error-genai-config-not-found/i.test(message)) {
+    return 'Firebase AI Logic is not enabled for this project yet. Open Firebase Console -> Build -> AI Logic -> Get started (Gemini Developer API), then try again.'
+  }
+  if (/appcheck|app check|throttled|403/i.test(message)) {
+    return 'Firebase App Check blocked this request. Check domain / debug token allowlisting in Firebase Console.'
+  }
+  return message || 'Hybrid quick read failed.'
 }
 
 export function getHybridInstances() {
@@ -200,12 +214,24 @@ Never assign a numerical grade or score. Focus on what the photographer decided.
 
   let result
   let usedCloudModel = CLOUD_FALLBACK_MODEL
+  let usedBackup = false
   try {
     result = await model.generateContent(parts)
   } catch (primaryError) {
-    if (!secondaryCloudModel) throw primaryError
-    usedCloudModel = SECONDARY_CLOUD_MODEL
-    result = await secondaryCloudModel.generateContent(parts)
+    const backups = Array.isArray(secondaryCloudModel) ? secondaryCloudModel : []
+    let lastError = primaryError
+    for (const backup of backups) {
+      try {
+        usedCloudModel = backup.name
+        usedBackup = true
+        result = await backup.model.generateContent(parts)
+        lastError = null
+        break
+      } catch (backupError) {
+        lastError = backupError
+      }
+    }
+    if (lastError) throw lastError
   }
 
   const latency_ms = Math.max(0, Math.round(performance.now() - started))
@@ -213,7 +239,7 @@ Never assign a numerical grade or score. Focus on what the photographer decided.
   const inference_source =
     sdkSource === InferenceSource.ON_DEVICE
       ? 'on_device'
-      : sdkSource === InferenceSource.IN_CLOUD || usedCloudModel === SECONDARY_CLOUD_MODEL
+      : sdkSource === InferenceSource.IN_CLOUD || usedBackup
         ? 'in_cloud'
         : 'unknown'
 

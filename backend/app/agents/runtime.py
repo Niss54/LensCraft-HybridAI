@@ -12,17 +12,29 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from google.adk.agents import BaseAgent
+from google.adk.agents import BaseAgent, LlmAgent
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 from pydantic import BaseModel
 
-from app.agents.retry import with_retry
+from app.agents.retry import flatten_exception_text, with_retry
+from app.config import settings
 
 APP_NAME = "lenscraft"
 MODEL_USAGE_LOG_PREFIX = "SHOOTS_MODEL_USAGE "
 
 logger = logging.getLogger(__name__)
+
+_FALLBACK_MARKERS = (
+    "429",
+    "resource_exhausted",
+    "503",
+    "unavailable",
+    "404",
+    "not_found",
+    "readtimeout",
+    "deadline_exceeded",
+)
 
 _MIME_BY_SUFFIX = {
     ".png": "image/png",
@@ -30,6 +42,68 @@ _MIME_BY_SUFFIX = {
     ".jpeg": "image/jpeg",
     ".webp": "image/webp",
 }
+
+
+def _thinking_content_config() -> types.GenerateContentConfig | None:
+    raw = (settings.model_thinking_level or "").strip().upper()
+    if not raw:
+        return None
+    try:
+        level = types.ThinkingLevel(raw)
+    except ValueError:
+        return None
+    return types.GenerateContentConfig(thinking_config=types.ThinkingConfig(thinking_level=level))
+
+
+def _walk_llm_agents(node: BaseAgent) -> list[LlmAgent]:
+    found: list[LlmAgent] = []
+    if isinstance(node, LlmAgent):
+        found.append(node)
+    for child in getattr(node, "sub_agents", None) or []:
+        found.extend(_walk_llm_agents(child))
+    return found
+
+
+def _apply_agent_runtime(
+    agent: BaseAgent, *, model_override: str | None = None
+) -> tuple[list[tuple[LlmAgent, Any, Any]], str]:
+    saved: list[tuple[LlmAgent, Any, Any]] = []
+    thinking_cfg = _thinking_content_config()
+    primary_model = ""
+    for leaf in _walk_llm_agents(agent):
+        saved.append((leaf, leaf.model, leaf.generate_content_config))
+        if not primary_model and isinstance(leaf.model, str):
+            primary_model = leaf.model
+        if model_override:
+            leaf.model = model_override
+        if thinking_cfg is not None:
+            if leaf.generate_content_config is None:
+                leaf.generate_content_config = thinking_cfg
+            elif leaf.generate_content_config.thinking_config is None:
+                leaf.generate_content_config = leaf.generate_content_config.model_copy(
+                    update={"thinking_config": thinking_cfg.thinking_config}
+                )
+    return saved, (model_override or primary_model)
+
+
+def _restore_agent_runtime(saved: list[tuple[LlmAgent, Any, Any]]) -> None:
+    for leaf, orig_model, orig_cfg in saved:
+        leaf.model = orig_model
+        leaf.generate_content_config = orig_cfg
+
+
+def _fallback_model_for(current_model: str) -> str:
+    fallback = (settings.model_flash_fallback or "").strip()
+    if not fallback or fallback == current_model:
+        return ""
+    return fallback
+
+
+def _is_fallback_eligible(error: BaseException, current_model: str) -> bool:
+    if isinstance(error, asyncio.CancelledError) or not _fallback_model_for(current_model):
+        return False
+    lower = flatten_exception_text(error).lower()
+    return any(marker in lower for marker in _FALLBACK_MARKERS)
 
 
 def image_part(path: str | Path) -> types.Part:
@@ -95,7 +169,40 @@ async def run_agent[T: BaseModel](
             delay,
         )
 
-    return await with_retry(attempt, on_retry=note)
+    value, _ = await _run_with_model_fallback(agent, lambda: with_retry(attempt, on_retry=note))
+    return value
+
+
+class _WorkflowBudgetTimeout(TimeoutError):
+    """Distinguishes local workflow budget expiry from upstream model timeouts."""
+
+    no_retry = True
+
+
+async def _run_with_model_fallback(agent: BaseAgent, invoke):
+    saved, active_model = _apply_agent_runtime(agent)
+    try:
+        return await invoke(), active_model
+    except _WorkflowBudgetTimeout:
+        raise
+    except Exception as primary_error:
+        fallback = _fallback_model_for(active_model)
+        if not fallback or not _is_fallback_eligible(primary_error, active_model):
+            raise
+        logger.warning(
+            "%s primary model %s failed (%s); falling back to %s",
+            agent.name,
+            active_model,
+            flatten_exception_text(primary_error)[:160],
+            fallback,
+        )
+        _restore_agent_runtime(saved)
+        saved = []
+        saved, fallback_model = _apply_agent_runtime(agent, model_override=fallback)
+        return await invoke(), fallback_model
+    finally:
+        if saved:
+            _restore_agent_runtime(saved)
 
 
 @dataclass
@@ -105,6 +212,7 @@ class WorkflowResult:
     outputs: dict[str, Any] = field(default_factory=dict)
     latency: dict[str, float] = field(default_factory=dict)
     errors: dict[str, str] = field(default_factory=dict)
+    model_used: str = ""
 
 
 async def run_workflow(
@@ -144,7 +252,9 @@ async def run_workflow(
         )
         return (dict(stored.state) if stored else {}), last_seen
 
-    if timeout:
+    async def invoke_once() -> tuple[dict[str, Any], dict[str, float]]:
+        if not timeout:
+            return await execute()
 
         def run_isolated() -> tuple[dict[str, Any], dict[str, float]]:
             return asyncio.run(execute())
@@ -162,12 +272,28 @@ async def run_workflow(
         if task not in done:
             task.cancel()
             task.add_done_callback(_consume_background_task)
-            raise TimeoutError(f"{agent.name} exceeded its {timeout:g}s workflow budget")
-        state_out, last_seen = await task
-    else:
-        state_out, last_seen = await execute()
+            raise _WorkflowBudgetTimeout(f"{agent.name} exceeded its {timeout:g}s workflow budget")
+        return await task
 
-    result = WorkflowResult(latency=last_seen)
+    def note_workflow(attempt_number: int, delay: float, error: BaseException) -> None:
+        logger.warning(
+            "%s workflow attempt %d failed (%s); retrying in %.1fs",
+            agent.name,
+            attempt_number,
+            flatten_exception_text(error)[:120],
+            delay,
+        )
+
+    (state_out, last_seen), model_used = await _run_with_model_fallback(
+        agent,
+        lambda: with_retry(
+            invoke_once,
+            attempts=min(settings.max_model_retries, 3),
+            on_retry=note_workflow,
+        ),
+    )
+
+    result = WorkflowResult(latency=last_seen, model_used=model_used)
     for key, schema in outputs.items():
         raw = state_out.get(key)
         if raw is None:

@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     model_flash_fallback: str = "gemini-3.5-flash-lite"
     #: Thinking level applied to Gemini 3.x Flash agents to avoid multi-minute thought latency.
     model_thinking_level: str = "LOW"
+    #: Optional Groq fallback provider when Gemini primary + fallback quotas exhaust.
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    groq_vision_model: str = "qwen/qwen3.8-27b"
+    groq_text_model: str = "openai/gpt-oss-120b"
     model_video: str = "veo-3.1-fast-generate-001"
     model_live: str = "gemini-live-2.5-flash-native-audio"
     #: Client-side Firebase AI Logic fallback model when on-device Gemini Nano
@@ -179,6 +184,8 @@ class Settings(BaseSettings):
     allow_dev_login: bool = False
     #: Optional secret passcode enabling /auth/judge-login for hackathon reviewers.
     judge_access_code: str = ""
+    #: Optional Google Search Console verification file/meta token served at origin.
+    google_site_verification: str = ""
     render_external_url: str = ""
     railway_public_domain: str = ""
     railway_static_url: str = ""

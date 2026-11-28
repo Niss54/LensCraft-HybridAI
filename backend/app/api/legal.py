@@ -1,9 +1,38 @@
-"""Public legal and consent disclosures served directly from the application origin."""
+"""Public legal, consent, and domain-verification routes served from the app origin."""
 
-from fastapi import APIRouter
-from fastapi.responses import HTMLResponse
+import re
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import HTMLResponse, PlainTextResponse
+
+from app.config import settings
 
 router = APIRouter(tags=["legal"])
+
+_META_CONTENT_RE = re.compile(r'content=["\']([a-zA-Z0-9_-]+)["\']')
+
+
+def normalize_site_verification_token(raw: str) -> str:
+    """Normalize Search Console HTML tag/filename/token into the bare verification token."""
+    cleaned = raw.strip()
+    if not cleaned:
+        return ""
+    meta_match = _META_CONTENT_RE.search(cleaned)
+    if meta_match:
+        return meta_match.group(1)
+    if cleaned.startswith("google") and cleaned.endswith(".html"):
+        return cleaned.removeprefix("google").removesuffix(".html")
+    return cleaned
+
+
+@router.get("/google{token}.html", response_class=PlainTextResponse, include_in_schema=False)
+async def google_site_verification_file(token: str) -> PlainTextResponse:
+    """Serve the Google Search Console HTML verification file when configured."""
+    expected = normalize_site_verification_token(settings.google_site_verification)
+    if not expected or token != expected:
+        raise HTTPException(404, "not found")
+    return PlainTextResponse(f"google-site-verification: google{expected}.html")
+
 
 _PAGE_STYLE = """
   body {
@@ -94,22 +123,37 @@ async def privacy_policy() -> HTMLResponse:
 
     <h2>2. AI &amp; Model Processing</h2>
     <p>
-      LensCraft processes your selected Shots with Google Gemini and Firebase AI Logic (on-device
-      Gemini Nano when supported, falling back to cloud Gemini protected by Firebase App Check) to
-      produce structured photography readings. LensCraft does not sell your images or use them for
-      advertising.
+      LensCraft processes your selected Shots with Google Gemini, Firebase AI Logic (on-device
+      Gemini Nano when supported, falling back to cloud Gemini protected by Firebase App Check), and
+      configured backup inference endpoints (including Groq Cloud if enabled on the host server) to
+      produce structured photography readings. LensCraft does not sell your images, share your data
+      with advertisers, or use Google Workspace user data to train third-party general-purpose AI
+      models.
     </p>
 
-    <h2>3. Data Retention &amp; Deletion</h2>
+    <h2>3. Google API Services User Data Policy</h2>
+    <p>
+      LensCraft's use and transfer of information received from Google APIs adheres to the Google
+      API Services User Data Policy, including the Limited Use requirements. OAuth permissions stay
+      strictly scoped to basic identity (<code>openid</code>, <code>email</code>,
+      <code>profile</code>) and optional per-file Google Drive access (<code>drive.file</code>) for
+      explicitly selected photography media and reviewed outputs.
+    </p>
+
+    <h2>4. Data Retention &amp; Deletion</h2>
     <p>
       You stay in control of your records. Signing out ends your session, disconnecting Google Drive
       revokes stored refresh tokens without deleting your Drive files, and deleting your account
-      (via Settings on Android or <code>DELETE /api/account</code>) removes your LensCraft profile,
-      Shots, Runs, and stored media.
+      (via Settings on Android or <code>DELETE /api/account</code>) permanently removes your
+      LensCraft profile, Shots, Runs, and stored media.
     </p>
 
-    <h2>4. Contact</h2>
-    <p>Questions about this policy can be directed to nishantma05@gmail.com.</p>
+    <h2>5. Contact</h2>
+    <p>
+      Questions about this policy or data deletion requests can be directed to
+      <code>nishantma05@gmail.com</code> or developer contact
+      <code>sakshitripathi5542@gmail.com</code>.
+    </p>
 
     <div class="nav">
       <a href="/login">Back to LensCraft</a> &middot; <a href="/terms">Terms of Service</a>

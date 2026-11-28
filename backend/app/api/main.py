@@ -96,7 +96,7 @@ def mount_frontend(application: FastAPI, dist: "Path | None" = None) -> bool:
     fall back to index.html so client routes survive a refresh; /api, /auth, /drive
     and /pubsub are left alone so a mistyped path 404s instead of returning HTML.
     """
-    from fastapi.responses import FileResponse
+    from fastapi.responses import FileResponse, HTMLResponse
     from fastapi.staticfiles import StaticFiles
 
     dist = (dist or Path(__file__).resolve().parents[2] / "static").resolve()
@@ -107,6 +107,18 @@ def mount_frontend(application: FastAPI, dist: "Path | None" = None) -> bool:
     if (dist / "assets").is_dir():
         application.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 
+    def _serve_index() -> FileResponse | HTMLResponse:
+        token = legal.normalize_site_verification_token(settings.google_site_verification)
+        if not token:
+            return FileResponse(index)
+        raw_html = index.read_text(encoding="utf-8")
+        meta_tag = f'<meta name="google-site-verification" content="{token}" />'
+        if "</head>" in raw_html:
+            injected = raw_html.replace("</head>", f"  {meta_tag}\n</head>", 1)
+        else:
+            injected = f"{meta_tag}\n{raw_html}"
+        return HTMLResponse(content=injected)
+
     @application.get("/{path:path}", include_in_schema=False)
     async def spa(path: str):
         if path.startswith(("api/", "auth/", "drive/", "pubsub/", "tasks/")):
@@ -114,7 +126,7 @@ def mount_frontend(application: FastAPI, dist: "Path | None" = None) -> bool:
         candidate = (dist / path).resolve()
         if path and candidate.is_file() and candidate.is_relative_to(dist):
             return FileResponse(candidate)
-        return FileResponse(index)
+        return _serve_index()
 
     return True
 
@@ -125,6 +137,10 @@ async def health():
         "status": "ok",
         "models": {
             "flash": settings.model_flash,
+            "flash_fallback": settings.model_flash_fallback,
+            "groq_fallback": bool(settings.groq_api_key.strip()),
+            "groq_vision": settings.groq_vision_model,
+            "groq_text": settings.groq_text_model,
             "live": settings.model_live,
             "hybrid_fallback": settings.hybrid_client_model,
         },

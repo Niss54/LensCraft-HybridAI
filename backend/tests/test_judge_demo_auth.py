@@ -110,3 +110,29 @@ def test_legal_pages_render_even_when_spa_catch_all_is_mounted(tmp_path):
         spa_route = client.get("/login")
         assert spa_route.status_code == 200
         assert "SPA SHELL" in spa_route.text
+
+
+def test_google_site_verification_file_and_meta_injection(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text(
+        "<html><head><title>LensCraft</title></head><body>SPA SHELL</body></html>",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr(settings, "google_site_verification", "googleabc987xyz.html")
+    app = FastAPI()
+    app.include_router(legal.router)
+    main.mount_frontend(app, dist=dist)
+
+    with TestClient(app) as client:
+        file_hit = client.get("/googleabc987xyz.html")
+        assert file_hit.status_code == 200
+        assert file_hit.text == "google-site-verification: googleabc987xyz.html"
+
+        wrong = client.get("/googleother.html")
+        assert wrong.status_code == 404
+
+        page = client.get("/")
+        assert page.status_code == 200
+        assert '<meta name="google-site-verification" content="abc987xyz" />' in page.text

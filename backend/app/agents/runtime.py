@@ -17,6 +17,7 @@ from google.adk.runners import InMemoryRunner
 from google.genai import types
 from pydantic import BaseModel
 
+from app.agents import groq_fallback
 from app.agents.retry import flatten_exception_text, with_retry
 from app.config import settings
 
@@ -28,6 +29,7 @@ logger = logging.getLogger(__name__)
 _FALLBACK_MARKERS = (
     "429",
     "resource_exhausted",
+    "quota",
     "503",
     "unavailable",
     "404",
@@ -106,6 +108,15 @@ def _is_fallback_eligible(error: BaseException, current_model: str) -> bool:
     return any(marker in lower for marker in _FALLBACK_MARKERS)
 
 
+def _is_groq_fallback_eligible(error: BaseException) -> bool:
+    if not settings.groq_api_key.strip():
+        return False
+    if isinstance(error, asyncio.CancelledError | _WorkflowBudgetTimeout):
+        return False
+    lower = flatten_exception_text(error).lower()
+    return any(marker in lower for marker in _FALLBACK_MARKERS)
+
+
 def image_part(path: str | Path) -> types.Part:
     """Read an image off disk into a Gemini inline part."""
     path = Path(path)
@@ -169,8 +180,26 @@ async def run_agent[T: BaseModel](
             delay,
         )
 
-    value, _ = await _run_with_model_fallback(agent, lambda: with_retry(attempt, on_retry=note))
-    return value
+    try:
+        value, _ = await _run_with_model_fallback(agent, lambda: with_retry(attempt, on_retry=note))
+        return value
+    except Exception as gemini_error:
+        if not _is_groq_fallback_eligible(gemini_error):
+            raise
+        logger.warning(
+            "%s Gemini exhausted (%s); switching to Groq fallback",
+            agent.name,
+            flatten_exception_text(gemini_error)[:160],
+        )
+        value, _ = await groq_fallback.run_groq_agent(
+            agent,
+            prompt=prompt,
+            images=images,
+            schema=schema,
+            user_id=user_id,
+            state=state,
+        )
+        return value
 
 
 class _WorkflowBudgetTimeout(TimeoutError):
@@ -284,14 +313,42 @@ async def run_workflow(
             delay,
         )
 
-    (state_out, last_seen), model_used = await _run_with_model_fallback(
-        agent,
-        lambda: with_retry(
-            invoke_once,
-            attempts=min(settings.max_model_retries, 3),
-            on_retry=note_workflow,
-        ),
-    )
+    try:
+        (state_out, last_seen), model_used = await _run_with_model_fallback(
+            agent,
+            lambda: with_retry(
+                invoke_once,
+                attempts=min(settings.max_model_retries, 3),
+                on_retry=note_workflow,
+            ),
+        )
+    except Exception as gemini_error:
+        if not _is_groq_fallback_eligible(gemini_error):
+            raise
+        logger.warning(
+            "%s workflow Gemini exhausted (%s); switching to Groq fallback",
+            agent.name,
+            flatten_exception_text(gemini_error)[:160],
+        )
+        (
+            parsed_outputs,
+            groq_latency,
+            groq_errors,
+            groq_model,
+        ) = await groq_fallback.run_groq_workflow(
+            agent,
+            prompt=prompt,
+            images=images,
+            state=state,
+            outputs=outputs,
+            user_id=user_id,
+        )
+        return WorkflowResult(
+            outputs=parsed_outputs,
+            latency=groq_latency,
+            errors=groq_errors,
+            model_used=groq_model,
+        )
 
     result = WorkflowResult(latency=last_seen, model_used=model_used)
     for key, schema in outputs.items():

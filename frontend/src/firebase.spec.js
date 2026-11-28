@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatHybridError, isHybridConfigured, parseQuickReadJson } from '@/firebase'
+import {
+  formatHybridError,
+  isHybridConfigured,
+  parseQuickReadJson,
+  resolveAppCheckDebugToken,
+} from '@/firebase'
 
 describe('firebase hybrid helper', () => {
   it('parses fenced and raw JSON quick-read responses', () => {
@@ -44,5 +49,17 @@ describe('firebase hybrid helper', () => {
       ),
     ).toMatch(/Firebase Console -> Build -> AI Logic/i)
     expect(formatHybridError(new Error('App Check throttled 403'))).toMatch(/App Check/i)
+  })
+
+  it('uses reCAPTCHA Enterprise cleanly in production even if debug token env is set', () => {
+    const env = {
+      VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: '6Lf1-test-site-key',
+      VITE_APPCHECK_DEBUG_TOKEN: 'true',
+    }
+    expect(resolveAppCheckDebugToken(env, 'lenscraft-hybridai-production.up.railway.app')).toBeUndefined()
+    expect(resolveAppCheckDebugToken(env, 'localhost')).toBe(true)
+    expect(resolveAppCheckDebugToken({ ...env, VITE_APPCHECK_DEBUG_TOKEN: 'uuid-1234' }, '127.0.0.1')).toBe('uuid-1234')
+    expect(resolveAppCheckDebugToken({ ...env, VITE_APPCHECK_DEBUG_TOKEN: 'false' }, 'localhost')).toBeUndefined()
+    expect(resolveAppCheckDebugToken({ VITE_APPCHECK_DEBUG_TOKEN: 'true' }, 'example.com')).toBe(true)
   })
 })

@@ -19,8 +19,8 @@ import {
   InferenceSource,
 } from 'firebase/ai'
 
-const CLOUD_FALLBACK_MODEL = 'gemini-3.8-flash'
-const SECONDARY_CLOUD_MODEL = 'gemini-3-flash-preview'
+const CLOUD_FALLBACK_MODEL = 'gemini-3-flash-preview'
+const SECONDARY_CLOUD_MODEL = 'gemini-3.5-flash-lite'
 const ON_DEVICE_MODEL = 'gemini-nano'
 
 const ALLOWED_STILL_TECHNIQUES = [
@@ -94,9 +94,23 @@ let hybridModel = null
 let cloudModel = null
 let secondaryCloudModel = null
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
 export function isHybridConfigured(env = import.meta.env) {
   const cfg = readFirebaseConfig(env)
   return Boolean(cfg.apiKey && cfg.projectId && cfg.appId)
+}
+
+export function resolveAppCheckDebugToken(
+  env = import.meta.env,
+  hostname = typeof window !== 'undefined' ? window.location.hostname : '',
+) {
+  const raw = String(env?.VITE_APPCHECK_DEBUG_TOKEN ?? '').trim()
+  if (!raw || raw === 'false' || raw === '0') return undefined
+  const hasSiteKey = Boolean(String(env?.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY ?? '').trim())
+  const normalizedHost = String(hostname || '').toLowerCase()
+  if (hasSiteKey && !LOOPBACK_HOSTS.has(normalizedHost)) return undefined
+  return raw === 'true' ? true : raw
 }
 
 function initFirebaseHybrid() {
@@ -106,9 +120,9 @@ function initFirebaseHybrid() {
 
   firebaseApp = getApps().length ? getApps()[0] : initializeApp(config)
 
-  const debugToken = import.meta.env.VITE_APPCHECK_DEBUG_TOKEN
+  const debugToken = resolveAppCheckDebugToken(import.meta.env)
   if (debugToken && typeof self !== 'undefined') {
-    self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken === 'true' ? true : debugToken
+    self.FIREBASE_APPCHECK_DEBUG_TOKEN = debugToken
   }
 
   const siteKey = import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY || ''
@@ -136,7 +150,7 @@ function initFirebaseHybrid() {
   })
 
   cloudModel = getGenerativeModel(ai, { model: CLOUD_FALLBACK_MODEL })
-  secondaryCloudModel = [SECONDARY_CLOUD_MODEL, 'gemini-3.5-flash-lite'].map((name) => ({
+  secondaryCloudModel = [SECONDARY_CLOUD_MODEL, 'gemini-3.8-flash'].map((name) => ({
     name,
     model: getGenerativeModel(ai, { model: name }),
   }))

@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     model_live: str = "gemini-live-2.5-flash-native-audio"
     #: Client-side Firebase AI Logic fallback model when on-device Gemini Nano
     #: is unavailable or unsupported (#BuildHybridAI hybrid inference).
-    hybrid_client_model: str = "gemini-3.8-flash"
+    hybrid_client_model: str = "gemini-3-flash-preview"
 
     # --- Director: optional manually invoked legacy capability -----------------
     #: Veo 3.1 accepts 4, 6 or 8 seconds. Long enough to show the technique.

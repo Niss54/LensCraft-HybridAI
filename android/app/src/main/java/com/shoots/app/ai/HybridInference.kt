@@ -41,9 +41,9 @@ import kotlin.math.max
  */
 object HybridInference {
     private const val TAG = "HybridInference"
-    const val CLOUD_FALLBACK_MODEL = "gemini-3.8-flash"
-    const val SECONDARY_CLOUD_MODEL = "gemini-3-flash-preview"
-    const val TERTIARY_CLOUD_MODEL = "gemini-3.5-flash-lite"
+    const val CLOUD_FALLBACK_MODEL = "gemini-3-flash-preview"
+    const val SECONDARY_CLOUD_MODEL = "gemini-3.5-flash-lite"
+    const val TERTIARY_CLOUD_MODEL = "gemini-3.8-flash"
     const val ON_DEVICE_MODEL = "gemini-nano"
     private const val MAX_IMAGE_EDGE = 1024
 

@@ -134,8 +134,8 @@ ffmpeg, pydantic
 
 ## Try it out links
 
-- https://shoots-718560154436.asia-southeast2.run.app/
-- https://github.com/fikri2992/shoots
+- https://lenscraft-hybridai-production.up.railway.app/
+- https://github.com/Niss54/LensCraft-HybridAI
 
 ## Still needed on this form
 

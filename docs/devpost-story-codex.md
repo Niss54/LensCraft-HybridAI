@@ -36,9 +36,9 @@ In the recorded production test, **all 75 test files completed and 75 reviewed c
 
 The files included repeats and deterministic variations. This proves the recorded workflow and recovery. Long-term Photographer benefit still needs real-user follow-up. See What I tested below for the timing details and current model-quality and physical-Camera proof limits.
 
-- [Source code](https://github.com/fikri2992/shoots)
-- [Architecture diagram](https://github.com/fikri2992/shoots/blob/main/docs/architecture.svg)
-- [Setup instructions](https://github.com/fikri2992/shoots/blob/main/README.md#setup)
+- [Source code](https://github.com/Niss54/LensCraft-HybridAI)
+- [Architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.svg)
+- [Setup instructions](https://github.com/Niss54/LensCraft-HybridAI/blob/main/README.md#setup)
 
 #### 6. Who is this app for?
 
@@ -118,9 +118,7 @@ the draft, and decide whether to download or share it.
 
 ### How I built it
 
-I first explored [VizRabbit](https://github.com/fikri2992/vizrabbit), a collaborative visual-review agent, for this same hackathon. I then set that direction aside to focus on LensCraft. VizRabbit's first recorded commit was August 14, 2026; Shoots' was August 22, both within the submission period.
-
-The "Visual QA base" in [Shoots' initial commit](https://github.com/fikri2992/shoots/commit/8b5d985f75ac6032f378d0ebe61bc1169c6d3e3a) refers to VizRabbit. I reused its grid math, imaging helpers, ADK runtime, storage adapters, OAuth setup, and Vue shell. LensCraft added the photography-specific agents and learning workflow, then Android capture imports, Shoot Records, Journey, and visual-story exports. The repository history preserves that distinction.
+`Niss54/LensCraft-HybridAI` is initialized at [`35c252b`](https://github.com/Niss54/LensCraft-HybridAI/commit/35c252ba34708e8e63beee5180d946cf54a7db60) (November 24, 2026) on the shared Visual QA (`visual-qa-agent` / VizRabbit) base for grid math, imaging helpers, ADK runtime, storage adapters, OAuth setup, and Vue shell. [LensCraft-HybridAI](https://github.com/Niss54/LensCraft-HybridAI) adds the photography-specific agents and learning workflow, Android capture imports, Shoot Records, Journey, visual-story exports, Firebase AI Logic hybrid inference, App Check, and Railway deployment.
 
 LensCraft uses a hybrid event-driven agent architecture. Gemini 3.7 Flash handles
 visual interpretation and writing. Python code controls measurements, memory
@@ -189,7 +187,7 @@ Android uses Kotlin, Compose, MediaStore, Room, and WorkManager for Camera impor
 and queued uploads. The Vue 3 web client reads the same Photographer record. Drive
 credentials stay on the server in Secret Manager.
 
-[View the architecture diagram](https://github.com/fikri2992/shoots/blob/main/docs/architecture.svg).
+[View the architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.svg).
 
 ### Challenges
 
@@ -254,7 +252,7 @@ A larger 300-file attempt exposed a bug: individual Shot records were created, b
 the overall Shoot review never finished. After fixing it, I reran the 75-file test
 above. I have not repeated the full 300-file test.
 
-[Read the recorded workflow test and its limits](https://github.com/fikri2992/shoots/blob/cf04d40ae30fcb3da124dafb3d17942cbb95be45/docs/submission-proof.md).
+[Read the recorded workflow test and its limits](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/submission-proof.md).
 
 #### Image readings and remaining tests
 

@@ -95,7 +95,7 @@ only from stored Evidence — with the cover always the photographer's choice.
 Kotlin and Compose on Android (WorkManager + Room for the background import),
 FastAPI and Google ADK on the backend, Gemini 3.7 Flash for every reader and
 writer, Firestore / Cloud Storage / Pub/Sub / Cloud Scheduler on Cloud Run
-(live: https://shoots-718560154436.asia-southeast2.run.app/), and a Vue 3 web
+(live: https://lenscraft-hybridai-production.up.railway.app/), and a Vue 3 web
 desk for auditing what the agents did.
 
 The architecture principle is strict, and it is what makes the loop trustworthy:
@@ -150,8 +150,8 @@ ffmpeg, pydantic
 
 ## Try it out links
 
-- https://shoots-718560154436.asia-southeast2.run.app/
-- https://github.com/fikri2992/shoots
+- https://lenscraft-hybridai-production.up.railway.app/
+- https://github.com/Niss54/LensCraft-HybridAI
 
 ## Still needed on this form
 

@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 
 UA = os.environ.get(
-    "COMMONS_UA", "LensCraft-hackathon-demo/0.1 (+https://github.com/fikri2992/shoots)"
+    "COMMONS_UA", "LensCraft-hackathon-demo/0.1 (+https://github.com/Niss54/LensCraft-HybridAI)"
 )
 API = "https://commons.wikimedia.org/w/api.php"
 OUT = Path(__file__).resolve().parents[2] / "data" / "demo" / "commons"

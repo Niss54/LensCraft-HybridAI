@@ -4,6 +4,7 @@ import {
   formatHybridError,
   isHybridConfigured,
   parseQuickReadJson,
+  probeEdgeHybridAvailability,
   resolveAppCheckDebugToken,
 } from '@/firebase'
 
@@ -61,5 +62,23 @@ describe('firebase hybrid helper', () => {
     expect(resolveAppCheckDebugToken({ ...env, VITE_APPCHECK_DEBUG_TOKEN: 'uuid-1234' }, '127.0.0.1')).toBe('uuid-1234')
     expect(resolveAppCheckDebugToken({ ...env, VITE_APPCHECK_DEBUG_TOKEN: 'false' }, 'localhost')).toBeUndefined()
     expect(resolveAppCheckDebugToken({ VITE_APPCHECK_DEBUG_TOKEN: 'true' }, 'example.com')).toBe(true)
+  })
+
+  it('probes on-device Prompt API availability cleanly without throwing', async () => {
+    const absent = await probeEdgeHybridAvailability({})
+    expect(absent.edgeReady).toBe(false)
+    expect(absent.detail).toMatch(/reCAPTCHA Enterprise/i)
+
+    const ready = await probeEdgeHybridAvailability({
+      LanguageModel: { availability: async () => 'available' },
+    })
+    expect(ready.edgeReady).toBe(true)
+    expect(ready.detail).toMatch(/Gemini Nano Prompt API ready/i)
+
+    const downloadable = await probeEdgeHybridAvailability({
+      ai: { languageModel: { capabilities: async () => ({ available: 'after-download' }) } },
+    })
+    expect(downloadable.edgeReady).toBe(false)
+    expect(downloadable.detail).toMatch(/downloadable/i)
   })
 })

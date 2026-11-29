@@ -101,6 +101,45 @@ export function isHybridConfigured(env = import.meta.env) {
   return Boolean(cfg.apiKey && cfg.projectId && cfg.appId)
 }
 
+export async function probeEdgeHybridAvailability(host = globalThis) {
+  const fallback = {
+    edgeReady: false,
+    status: 'unavailable',
+    detail:
+      'Edge Gemini Nano unavailable in this browser · Firebase App Check (reCAPTCHA Enterprise) routes automatically to Cloud Gemini.',
+  }
+  try {
+    const api = host?.LanguageModel || host?.ai?.languageModel
+    if (!api) return fallback
+    const status =
+      typeof api.availability === 'function'
+        ? await api.availability()
+        : typeof api.capabilities === 'function'
+          ? (await api.capabilities())?.available
+          : 'unavailable'
+    const normalized = String(status || 'unavailable').toLowerCase()
+    if (normalized === 'available' || normalized === 'readily') {
+      return {
+        edgeReady: true,
+        status: normalized,
+        detail:
+          'Edge Gemini Nano Prompt API ready in this browser · Firebase App Check cloud fallback armed.',
+      }
+    }
+    if (normalized === 'downloadable' || normalized === 'downloading' || normalized === 'after-download') {
+      return {
+        edgeReady: false,
+        status: normalized,
+        detail:
+          'Gemini Nano weights are downloadable in this browser · Firebase App Check routes cleanly to Cloud Gemini.',
+      }
+    }
+    return { ...fallback, status: normalized }
+  } catch {
+    return fallback
+  }
+}
+
 export function resolveAppCheckDebugToken(
   env = import.meta.env,
   hostname = typeof window !== 'undefined' ? window.location.hostname : '',

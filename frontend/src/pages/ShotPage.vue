@@ -11,7 +11,7 @@ import { plain, spanBox } from '@/domain/cells'
 import { humanizeLegacyText, metricLabel, repeatabilitySummary, techniqueHistory } from '@/domain/copy'
 import { GUIDE_LABELS, verdict as guideVerdict } from '@/domain/guides'
 import { artifactIsRenderable, buildVisualStory } from '@/domain/visualStory'
-import { isHybridConfigured } from '@/firebase'
+import { isHybridConfigured, probeEdgeHybridAvailability } from '@/firebase'
 import { useShootsStore } from '@/stores/shoots'
 
 const PICKABLE = ['thirds', 'phi', 'diagonals', 'centre', 'none']
@@ -54,6 +54,7 @@ export default {
       confirmSource: false,
       loadingShot: false,
       loadFailed: false,
+      edgeProbeDetail: '',
     }
   },
   computed: {
@@ -346,7 +347,7 @@ export default {
     },
   },
   async created() {
-    await this.loadShot()
+    await Promise.all([this.loadShot(), this.refreshEdgeProbe()])
   },
   watch: {
     async shotId() {
@@ -367,6 +368,10 @@ export default {
       'chooseExperimentDirection',
       'runQuickRead',
     ]),
+    async refreshEdgeProbe() {
+      const probe = await probeEdgeHybridAvailability()
+      this.edgeProbeDetail = probe.detail
+    },
     async loadShot() {
       this.loadingShot = true
       this.loadFailed = false
@@ -691,6 +696,7 @@ export default {
                 <p class="mt-2 t-body">
                   Run an instant read on-device with Gemini Nano, with automatic cloud fallback.
                 </p>
+                <p v-if="edgeProbeDetail" class="mt-1.5 t-meta">{{ edgeProbeDetail }}</p>
                 <button
                   type="button"
                   class="btn-quiet mt-3 px-4"

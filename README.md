@@ -15,6 +15,7 @@ Entry for the **Firebase #BuildHybridAI Hackathon**.
 | Surface | URL / Artifact | Notes |
 |---|---|---|
 | **Live Web App** | [lenscraft-hybridai-production.up.railway.app](https://lenscraft-hybridai-production.up.railway.app/) | Full-stack Railway deployment; Firebase AI Logic + **reCAPTCHA Enterprise App Check** active for every browser |
+| **Demo Video** | [YouTube Walkthrough](https://youtu.be/nIYFPwd5-TQ) | End-to-end Firebase AI Logic Hybrid Quick Read + Android Phone Source + Web Desk + Railway proof |
 | **Android Debug APK** | [v1.0-hackathon Release (`app-debug.apk`)](https://github.com/Niss54/LensCraft-HybridAI/releases/download/v1.0-hackathon/app-debug.apk) | Pre-configured for the live Railway origin; supports Google Sign-In & Judge Demo Passcode |
 | **Sign-In Options** | Google OAuth 2.0 & Judge Demo Passcode | Passcode endpoint `POST /auth/judge-login` (web) and `POST /auth/android/judge-session` (Android); reviewer passcode provided in Devpost Testing Credentials |
 | **Legal & OAuth Compliance** | [`/privacy`](https://lenscraft-hybridai-production.up.railway.app/privacy) · [`/terms`](https://lenscraft-hybridai-production.up.railway.app/terms) | Served directly from the application origin |

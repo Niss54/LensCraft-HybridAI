@@ -1,21 +1,17 @@
 # Submission architecture
 
-![LensCraft autonomous learning workflow](architecture.svg)
+![LensCraft Hybrid AI architecture: Firebase AI Logic PREFER_ON_DEVICE, App Check, Google ADK, and Groq backup](architecture.svg)
 
-The primary diagram is the judge-facing overview. It follows one unattended path from
-ordinary Camera activity to finished learning work returned to the Photographer. The
-[detailed architecture](architecture-detailed.svg) retains the full agent topology,
-barriers, state cards, and implementation vocabulary.
+The primary diagram is the judge-facing overview for the **Firebase #BuildHybridAI Hackathon**. It follows one Photographer Shot through **client-side Firebase AI Logic (`PREFER_ON_DEVICE`)** guarded by **Firebase App Check**, into the **FastAPI + Google ADK** backend, and back as synced Quick Reads and settled Shoot Records. The [detailed architecture](architecture-detailed.svg) retains the full backend agent topology, barriers, state cards, and implementation vocabulary.
 
-The current core path is event-driven rather than coordinator-driven:
+The current end-to-end path combines client-side hybrid inference with deterministic backend stages:
 
-1. the Photographer uses the system Camera and Android Phone Source;
-2. the Cloud Run API creates one Shot and durable Run;
-3. Pub/Sub invokes independently retryable stages;
-4. the Shot and Shoot workflows settle through code-owned barriers;
-5. Firestore and Cloud Storage retain the finished work;
-6. read models return the Shoot receipt to Android and web, while FCM delivers Capture
-   Session and Experiment notices to Android.
+1. the Photographer uses the system Camera (with Android Phone Source) or uploads directly on the Web SPA;
+2. **Firebase AI Logic (`PREFER_ON_DEVICE`)** runs **Gemini Nano** on-device first (`AICore` on Android / Chrome `Prompt API` on Web) and falls back automatically to Cloud **Gemini 3 Flash** (`gemini-3-flash-preview` / `gemini-3.5-flash-lite`) protected by **Firebase App Check** (`reCAPTCHA Enterprise` on Web, `Play Integrity` / `Debug` on Android), storing the authoritative result at `POST /api/hybrid/quick-read`;
+3. the **Railway Docker Container** (or **Cloud Run API**) authenticates via Google OAuth 2.0 or Judge Demo Passcode (`/auth/judge-login`, `/auth/android/judge-session`) and creates one Shot and durable Run idempotently;
+4. either the in-process pipeline bus (Railway) or Pub/Sub push topics (Cloud Run) invoke replay-safe stages through the **ADK `SequentialAgent` + `ParallelAgent`** Analyst panel and deterministic barriers, with optional **Groq** multimodal/text backup (`qwen/qwen3.8-27b`, `openai/gpt-oss-120b`);
+5. persistent state (`/data` volume on Railway or **Firestore + Cloud Storage** on Cloud Run) retains the Quick Read, Run, and settled Shoot Record;
+6. identical read models return the Quick Read and Shoot receipt to Android and Web, while FCM delivers Capture Session and Experiment notices to Android.
 
 Inside the Analyst, an ADK `SequentialAgent` runs a `ParallelAgent` containing the
 Technician, Composer, and Storyteller, followed by the Synthesizer. Crop rater and
@@ -26,21 +22,11 @@ When permitted Experiment copy needs research, it invokes the Scout writer. That
 also serves on-demand and scheduled paths; only its research call uses Google Search
 grounding.
 
-The overview shows the transport boundary rather than pretending every arrow is an
-agent call. ADK orchestration stays inside the Analyst stage. Blue envelope edges cross
-Pub/Sub stage boundaries. The stacked Shot lane runs once per media item; its settled
-Runs fan into a gate-shaped Shoot barrier, which waits for every current member before
-one Shoot revision may settle. A poison event leaves the normal path for its stage DLQ.
+The overview separates the **client-side Firebase Hybrid AI band** from the **backend agent pipeline** rather than pretending every arrow is an agent call. ADK orchestration stays inside the Analyst stage. The stacked Shot lane runs once per media item; its settled Runs fan into a gate-shaped Shoot barrier, which waits for every current member before one Shoot revision may settle.
 
-Blue boxes are deterministic code, amber boxes are model-backed agents, and green boxes
-are durable artifacts. Black solid edges are direct or in-process ADK work. Blue edges
-with envelopes are Pub/Sub stage boundaries. Dashed grey edges are state or conditional
-routes, dashed amber edges are scoped tool calls, and the long green path returns value
-to the Photographer.
+Amber boxes are model-backed / Firebase Hybrid AI paths, blue boxes are deterministic code & client apps, red boxes are Firebase App Check guards, and green boxes are settled Shoot / Quick Read artifacts. Solid amber lines mark the hybrid quick-read path, solid blue lines mark authenticated API or stage flows, dashed grey lines mark state persistence or guard checks, and green lines mark synced receipts returning to Android and Web.
 
-There is no fictional root coordinator, A2A, MCP, Agent Engine, or Model Armor. Runtime
-is FastAPI and stage workers on Cloud Run, Pub/Sub with dead-letter topics, Firestore,
-Cloud Storage, Cloud Logging, FCM, Gemini on Vertex AI, and Google Search grounding.
+There is no fictional root coordinator, A2A, MCP, Agent Engine, or Model Armor. Production runtime is Firebase AI Logic (`PREFER_ON_DEVICE`), Firebase App Check (`reCAPTCHA Enterprise` / `Play Integrity`), FastAPI + Google ADK on Railway Docker (or Cloud Run + Pub/Sub + Firestore + GCS + FCM), Gemini 3 Flash / 3.7 Flash, and optional Groq fallback.
 
 The primary SVG is the 1600×1080 submission export. Detailed agent and sequence diagrams
 live in [agents](agents.md); domain guarantees live in the

@@ -10,6 +10,12 @@ from app.config import settings
 router = APIRouter(tags=["legal"])
 
 _META_CONTENT_RE = re.compile(r'content=["\']([a-zA-Z0-9_-]+)["\']')
+_STATIC_SITE_VERIFICATION_TOKENS = frozenset(
+    {
+        "0646ce9fd1b84e8e",
+        "d13b0fb0fda0b2f7",
+    }
+)
 
 
 def normalize_site_verification_token(raw: str) -> str:
@@ -28,10 +34,17 @@ def normalize_site_verification_token(raw: str) -> str:
 @router.get("/google{token}.html", response_class=PlainTextResponse, include_in_schema=False)
 async def google_site_verification_file(token: str) -> PlainTextResponse:
     """Serve the Google Search Console HTML verification file when configured."""
-    expected = normalize_site_verification_token(settings.google_site_verification)
-    if not expected or token != expected:
+    allowed = {
+        candidate
+        for candidate in (
+            *_STATIC_SITE_VERIFICATION_TOKENS,
+            normalize_site_verification_token(settings.google_site_verification),
+        )
+        if candidate
+    }
+    if token not in allowed:
         raise HTTPException(404, "not found")
-    return PlainTextResponse(f"google-site-verification: google{expected}.html")
+    return PlainTextResponse(f"google-site-verification: google{token}.html")
 
 
 _PAGE_STYLE = """

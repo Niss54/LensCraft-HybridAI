@@ -138,11 +138,30 @@ def test_google_site_verification_file_and_meta_injection(tmp_path, monkeypatch)
         assert '<meta name="google-site-verification" content="abc987xyz" />' in page.text
 
 
+def test_static_google_site_verification_files_work_without_env_override(tmp_path, monkeypatch):
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    (dist / "index.html").write_text("<html><head></head><body>SPA</body></html>", encoding="utf-8")
+
+    monkeypatch.setattr(settings, "google_site_verification", "")
+    app = FastAPI()
+    app.include_router(legal.router)
+    main.mount_frontend(app, dist=dist)
+
+    with TestClient(app) as client:
+        for filename in ("google0646ce9fd1b84e8e.html", "googled13b0fb0fda0b2f7.html"):
+            resp = client.get(f"/{filename}")
+            assert resp.status_code == 200
+            assert resp.text == f"google-site-verification: {filename}"
+
+
 def test_checked_in_search_console_tokens_are_present():
     root = Path(__file__).resolve().parents[2]
-    html_file = root / "frontend" / "public" / "google0646ce9fd1b84e8e.html"
-    assert html_file.read_text(encoding="utf-8").strip() == (
-        "google-site-verification: google0646ce9fd1b84e8e.html"
-    )
+    for filename in ("google0646ce9fd1b84e8e.html", "googled13b0fb0fda0b2f7.html"):
+        html_file = root / "frontend" / "public" / filename
+        assert html_file.read_text(encoding="utf-8").strip() == (
+            f"google-site-verification: {filename}"
+        )
     index_html = (root / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert 'content="YusDe5N1bpUAsYYRE9VIsbGm_ywrAf4daWEa4QtejhE"' in index_html
     assert 'content="qjj19rkpYn7Ytr2t1MvtqRcEosQex3Xs0GXr2vY-w9I"' in index_html

@@ -136,3 +136,13 @@ def test_google_site_verification_file_and_meta_injection(tmp_path, monkeypatch)
         page = client.get("/")
         assert page.status_code == 200
         assert '<meta name="google-site-verification" content="abc987xyz" />' in page.text
+
+
+def test_checked_in_search_console_tokens_are_present():
+    root = Path(__file__).resolve().parents[2]
+    html_file = root / "frontend" / "public" / "google0646ce9fd1b84e8e.html"
+    assert html_file.read_text(encoding="utf-8").strip() == (
+        "google-site-verification: google0646ce9fd1b84e8e.html"
+    )
+    index_html = (root / "frontend" / "index.html").read_text(encoding="utf-8")
+    assert 'content="qjj19rkpYn7Ytr2t1MvtqRcEosQex3Xs0GXr2vY-w9I"' in index_html

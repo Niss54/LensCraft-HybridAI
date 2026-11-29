@@ -49,7 +49,7 @@ Submission scope is the autonomous still-image Shoot loop. Gemini Live, Live Sce
 
 Clients execute **Firebase AI Logic (`PREFER_ON_DEVICE`)** for instant Quick Reads (Gemini Nano on-device → Cloud Gemini 3 Flash behind **Firebase App Check**) and post results to [`/api/hybrid/quick-read`](backend/app/api/hybrid.py). On the backend, replay-safe code stages coordinate the Google ADK Analyst panel, settle per-Shot Runs behind code-owned barriers into one revisioned Shoot Record, and deliver identical read models to Android and Web (plus FCM notices to Android).
 
-[Open the full-size diagram](docs/architecture.svg) · [Read the architecture notes](docs/architecture.md) · [Inspect the detailed backend topology](docs/architecture-detailed.svg)
+[Open the full-size diagram](docs/architecture.png) · [Read the architecture notes](docs/architecture.md) · [Inspect the detailed backend topology](docs/architecture-detailed.svg)
 
 **The web** remains the detailed audit desk. **Android** is the daily client: Now, Shots, Experiments, Journey, and Settings. Drive is an optional import and export adapter.
 

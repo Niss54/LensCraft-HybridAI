@@ -37,7 +37,7 @@ In the recorded production test, **all 75 test files completed and 75 reviewed c
 The files included repeats and deterministic variations. This proves the recorded workflow and recovery. Long-term Photographer benefit still needs real-user follow-up. See What I tested below for the timing details and current model-quality and physical-Camera proof limits.
 
 - [Source code](https://github.com/Niss54/LensCraft-HybridAI)
-- [Architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.svg)
+- [Architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.png)
 - [Setup instructions](https://github.com/Niss54/LensCraft-HybridAI/blob/main/README.md#setup)
 
 #### 6. Who is this app for?
@@ -187,7 +187,7 @@ Android uses Kotlin, Compose, MediaStore, Room, and WorkManager for Camera impor
 and queued uploads. The Vue 3 web client reads the same Photographer record. Drive
 credentials stay on the server in Secret Manager.
 
-[View the architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.svg).
+[View the architecture diagram](https://github.com/Niss54/LensCraft-HybridAI/blob/main/docs/architecture.png).
 
 ### Challenges
 

@@ -1,6 +1,6 @@
 # Submission architecture
 
-![LensCraft Hybrid AI architecture: Firebase AI Logic PREFER_ON_DEVICE, App Check, Google ADK, and Groq backup](architecture.svg)
+![LensCraft Hybrid AI Photography Learning Architecture](architecture.png)
 
 The primary diagram is the judge-facing overview for the **Firebase #BuildHybridAI Hackathon**. It follows one Photographer Shot through **client-side Firebase AI Logic (`PREFER_ON_DEVICE`)** guarded by **Firebase App Check**, into the **FastAPI + Google ADK** backend, and back as synced Quick Reads and settled Shoot Records. The [detailed architecture](architecture-detailed.svg) retains the full backend agent topology, barriers, state cards, and implementation vocabulary.
 
@@ -28,7 +28,4 @@ Amber boxes are model-backed / Firebase Hybrid AI paths, blue boxes are determin
 
 There is no fictional root coordinator, A2A, MCP, Agent Engine, or Model Armor. Production runtime is Firebase AI Logic (`PREFER_ON_DEVICE`), Firebase App Check (`reCAPTCHA Enterprise` / `Play Integrity`), FastAPI + Google ADK on Railway Docker (or Cloud Run + Pub/Sub + Firestore + GCS + FCM), Gemini 3 Flash / 3.7 Flash, and optional Groq fallback.
 
-The primary SVG is the 1600×1080 submission export. Detailed agent and sequence diagrams
-live in [agents](agents.md); domain guarantees live in the
-[domain model](domain-model.md); the design-reference research lives in
-[ADK agent diagram inspiration](adk-agent-diagram-inspiration.md).
+The primary overview diagram is exported as [architecture.png](architecture.png). Detailed agent and sequence diagrams live in [agents](agents.md); domain guarantees live in the [domain model](domain-model.md); the design-reference research lives in [ADK agent diagram inspiration](adk-agent-diagram-inspiration.md).

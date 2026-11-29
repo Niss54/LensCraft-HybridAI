@@ -130,10 +130,7 @@ object HybridInference {
 
     /** Decode a bounded-size Bitmap from encoded image bytes and run hybrid quick read. */
     suspend fun quickShotRead(imageBytes: ByteArray): QuickRead? = withContext(Dispatchers.IO) {
-        val bitmap = decodeSampledBitmap(
-            openStream = { imageBytes.inputStream() },
-            maxEdge = MAX_IMAGE_EDGE,
-        ) ?: return@withContext null
+        val bitmap = decodeSampledBitmap(imageBytes, maxEdge = MAX_IMAGE_EDGE) ?: return@withContext null
         try {
             quickShotRead(bitmap)
         } finally {
@@ -143,10 +140,8 @@ object HybridInference {
 
     /** Decode a bounded-size Bitmap from encoded image bytes and run hybrid quick read, throwing a diagnostic error on failure. */
     suspend fun quickShotReadOrThrow(imageBytes: ByteArray): QuickRead = withContext(Dispatchers.IO) {
-        val bitmap = decodeSampledBitmap(
-            openStream = { imageBytes.inputStream() },
-            maxEdge = MAX_IMAGE_EDGE,
-        ) ?: error("Could not decode Shot image for hybrid quick read")
+        val bitmap = decodeSampledBitmap(imageBytes, maxEdge = MAX_IMAGE_EDGE)
+            ?: error("Could not decode Shot image (${imageBytes.size} bytes) for hybrid quick read")
         try {
             quickShotReadOrThrow(bitmap)
         } finally {
@@ -252,11 +247,29 @@ object HybridInference {
     }
 
     private fun decodeSampledBitmap(
+        imageBytes: ByteArray,
+        maxEdge: Int,
+    ): Bitmap? {
+        if (imageBytes.isEmpty()) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, bounds)
+        val largest = max(bounds.outWidth, bounds.outHeight)
+        if (largest <= 0) return null
+        var sample = 1
+        while (largest / sample > maxEdge * 2) {
+            sample *= 2
+        }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size, opts)
+    }
+
+    private fun decodeSampledBitmap(
         openStream: () -> InputStream?,
         maxEdge: Int,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        openStream()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        val boundsStream = openStream() ?: return null
+        boundsStream.use { BitmapFactory.decodeStream(it, null, bounds) }
         val largest = max(bounds.outWidth, bounds.outHeight)
         if (largest <= 0) return null
         var sample = 1

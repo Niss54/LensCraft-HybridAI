@@ -22,6 +22,19 @@ data class AndroidSessionRequest(
 )
 
 @Serializable
+data class AndroidJudgeSessionRequest(
+    val passcode: String,
+    val device: String,
+)
+
+@Serializable
+data class AuthConfigDto(
+    val google: Boolean = true,
+    @SerialName("dev_login") val devLogin: Boolean = false,
+    @SerialName("judge_demo") val judgeDemo: Boolean = false,
+)
+
+@Serializable
 data class AndroidSessionResponse(
     val token: String,
     @SerialName("expires_at") val expiresAt: String,

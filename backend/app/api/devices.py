@@ -37,6 +37,43 @@ async def set_camera_capabilities(
     return Response(status_code=204)
 
 
+async def _issue_android_session(
+    ctx: Context,
+    user_id: str,
+    email: str,
+    name: str,
+    picture: str,
+    device: str,
+    auth_method: str,
+) -> auth.AndroidSessionOut:
+    """Upsert the user and issue a revocable 30-day Android device session."""
+    user = await repo.find_user(ctx.store, user_id) or User(id=user_id, email=email)
+    user.email = email
+    user.name = name or user.name
+    user.picture = picture or user.picture
+    await repo.put_user(ctx.store, user)
+
+    label = device.strip()[:60] or "Android"
+    token = secrets.token_urlsafe(32)
+    expires_at = now() + timedelta(days=30)
+    await repo.put_device(
+        ctx.store,
+        token_fingerprint(token),
+        user.id,
+        label,
+        expires_at=expires_at,
+        auth_method=auth_method,
+    )
+    await repo.record(
+        ctx.store,
+        user.id,
+        "identity",
+        "device_signed_in",
+        {"device": label, "auth_method": auth_method},
+    )
+    return auth.AndroidSessionOut(token=token, expires_at=expires_at, user=user)
+
+
 @router.post(
     "/auth/android/session",
     response_model=auth.AndroidSessionOut,
@@ -47,32 +84,37 @@ async def android_session(
     claims: dict = Depends(auth.verify_android_token),
     ctx: Context = Depends(get_context),
 ) -> auth.AndroidSessionOut:
-    user = await repo.find_user(ctx.store, claims["sub"]) or User(
-        id=claims["sub"], email=claims["email"]
-    )
-    user.email = claims["email"]
-    user.name = claims.get("name", "") or user.name
-    user.picture = claims.get("picture", "") or user.picture
-    await repo.put_user(ctx.store, user)
-
-    token = secrets.token_urlsafe(32)
-    expires_at = now() + timedelta(days=30)
-    await repo.put_device(
-        ctx.store,
-        token_fingerprint(token),
-        user.id,
-        body.device.strip()[:60] or "Android",
-        expires_at=expires_at,
+    return await _issue_android_session(
+        ctx,
+        user_id=claims["sub"],
+        email=claims["email"],
+        name=claims.get("name", ""),
+        picture=claims.get("picture", ""),
+        device=body.device,
         auth_method="google",
     )
-    await repo.record(
-        ctx.store,
-        user.id,
-        "identity",
-        "device_signed_in",
-        {"device": body.device.strip()[:60] or "Android"},
+
+
+@router.post(
+    "/auth/android/judge-session",
+    response_model=auth.AndroidSessionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def android_judge_session(
+    body: auth.AndroidJudgeSessionIn,
+    ctx: Context = Depends(get_context),
+) -> auth.AndroidSessionOut:
+    """Issue a revocable Android device session using the configured judge passcode."""
+    judge_user = auth.verify_judge_passcode(body.passcode)
+    return await _issue_android_session(
+        ctx,
+        user_id=judge_user["id"],
+        email=judge_user["email"],
+        name=judge_user["name"],
+        picture=judge_user["picture"],
+        device=body.device,
+        auth_method="judge_passcode",
     )
-    return auth.AndroidSessionOut(token=token, expires_at=expires_at, user=user)
 
 
 @router.delete("/api/devices/current", status_code=status.HTTP_204_NO_CONTENT)

@@ -47,10 +47,24 @@ class ShootsRepository(
 
     fun isSignedIn(): Boolean = sessionStore.isSignedIn()
 
+    suspend fun fetchAuthConfig(): AuthConfigDto {
+        requireConfigured()
+        return api.authConfig()
+    }
+
     suspend fun createSession(idToken: String, nonce: String): UserDto {
         requireConfigured()
         val response = api.createAndroidSession(
             AndroidSessionRequest(idToken, nonce, android.os.Build.MODEL.ifBlank { "Android" })
+        )
+        sessionStore.putToken(response.token, response.expiresAt)
+        return response.user
+    }
+
+    suspend fun createJudgeSession(passcode: String): UserDto {
+        requireConfigured()
+        val response = api.createAndroidJudgeSession(
+            AndroidJudgeSessionRequest(passcode, android.os.Build.MODEL.ifBlank { "Android" })
         )
         sessionStore.putToken(response.token, response.expiresAt)
         return response.user
@@ -296,8 +310,7 @@ class ShootsRepository(
         val url = imageUrl(shot, original = false).ifBlank { imageUrl(shot, original = true) }
         check(url.isNotBlank()) { "Shot image is unavailable for quick read" }
         val bytes = api.downloadBlob(url).bytes()
-        val read = HybridInference.quickShotRead(bytes)
-            ?: error("Hybrid inference could not read this Shot")
+        val read = HybridInference.quickShotReadOrThrow(bytes)
         api.recordQuickRead(
             HybridQuickReadRequest(
                 shotId = shot.id,

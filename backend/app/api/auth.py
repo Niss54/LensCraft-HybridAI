@@ -136,27 +136,38 @@ class JudgeLogin(BaseModel):
     passcode: str
 
 
-@router.post("/judge-login")
-async def judge_login(body: JudgeLogin, request: Request, ctx: Context = Depends(get_context)):
-    """Sign in to the dedicated hackathon judge workspace using a configured passcode."""
+class AndroidJudgeSessionIn(BaseModel):
+    passcode: str
+    device: str = "Android"
+
+
+def verify_judge_passcode(provided_passcode: str) -> dict[str, str]:
+    """Verify the configured judge passcode and return the canonical judge user dict."""
     expected = settings.judge_access_code.strip()
     if not expected:
         raise HTTPException(404, "not found")
 
-    provided = body.passcode.strip()
+    provided = provided_passcode.strip()
     if not provided or not secrets.compare_digest(
         provided.encode("utf-8"), expected.encode("utf-8")
     ):
         raise HTTPException(403, "Invalid judge access code")
 
-    request.session[SESSION_USER_KEY] = {
+    return {
         "id": "judge-demo",
         "email": "judge@lenscraft.demo",
         "name": "Hackathon Judge",
         "picture": "",
     }
-    await _remember(request.session[SESSION_USER_KEY], None, ctx=ctx)
-    return request.session[SESSION_USER_KEY]
+
+
+@router.post("/judge-login")
+async def judge_login(body: JudgeLogin, request: Request, ctx: Context = Depends(get_context)):
+    """Sign in to the dedicated hackathon judge workspace using a configured passcode."""
+    session_user = verify_judge_passcode(body.passcode)
+    request.session[SESSION_USER_KEY] = session_user
+    await _remember(session_user, None, ctx=ctx)
+    return session_user
 
 
 @router.get("/config")

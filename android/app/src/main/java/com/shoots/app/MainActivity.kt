@@ -232,6 +232,9 @@ class MainActivity : ComponentActivity() {
                     viewModel,
                     AppActions(
                         signIn = { scope.launch { viewModel.signIn(this@MainActivity) } },
+                        signInJudge = { passcode ->
+                            scope.launch { viewModel.signInWithJudgePasscode(passcode) }
+                        },
                         requestMedia = { mediaPermission.launch(mediaPermissions()) },
                         enableSource = { scope.launch { viewModel.enableFutureShots() } },
                         disableSource = { scope.launch { viewModel.disableFutureShots() } },

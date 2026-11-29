@@ -99,9 +99,9 @@ object HybridInference {
                 modelName = CLOUD_FALLBACK_MODEL,
                 onDeviceConfig = OnDeviceConfig(mode = InferenceMode.PREFER_ON_DEVICE),
             )
-            val backups = listOf(SECONDARY_CLOUD_MODEL, TERTIARY_CLOUD_MODEL).map { name ->
-                name to firebaseAI.generativeModel(modelName = name)
-            }
+            val backups = listOf(CLOUD_FALLBACK_MODEL, SECONDARY_CLOUD_MODEL, TERTIARY_CLOUD_MODEL)
+                .distinct()
+                .map { name -> name to firebaseAI.generativeModel(modelName = name) }
             generativeModel = model
             cloudBackupModels = backups
             initialized = true
@@ -141,25 +141,67 @@ object HybridInference {
         }
     }
 
-    /** Run a quick hybrid Shot read using Firebase AI Logic (`PREFER_ON_DEVICE`). */
-    suspend fun quickShotRead(bitmap: Bitmap): QuickRead? {
-        val model = generativeModel ?: return null
+    /** Decode a bounded-size Bitmap from encoded image bytes and run hybrid quick read, throwing a diagnostic error on failure. */
+    suspend fun quickShotReadOrThrow(imageBytes: ByteArray): QuickRead = withContext(Dispatchers.IO) {
+        val bitmap = decodeSampledBitmap(
+            openStream = { imageBytes.inputStream() },
+            maxEdge = MAX_IMAGE_EDGE,
+        ) ?: error("Could not decode Shot image for hybrid quick read")
+        try {
+            quickShotReadOrThrow(bitmap)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /** Run a quick hybrid Shot read using Firebase AI Logic (`PREFER_ON_DEVICE`), returning null on failure. */
+    suspend fun quickShotRead(bitmap: Bitmap): QuickRead? = runCatching {
+        quickShotReadOrThrow(bitmap)
+    }.getOrNull()
+
+    /** Run a quick hybrid Shot read using Firebase AI Logic (`PREFER_ON_DEVICE`), surfacing the formatted cause on failure. */
+    suspend fun quickShotReadOrThrow(bitmap: Bitmap): QuickRead {
+        val model = generativeModel ?: error("Firebase AI Logic hybrid inference is not initialized")
         return withContext(Dispatchers.IO) {
+            var lastError: Exception? = null
             try {
-                inferQuickRead(model, bitmap, CLOUD_FALLBACK_MODEL, false)
+                return@withContext inferQuickRead(model, bitmap, CLOUD_FALLBACK_MODEL, false)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                lastError = e
                 Log.w(TAG, "Primary hybrid read failed ($CLOUD_FALLBACK_MODEL): ${e.message}", e)
-                for ((backupName, backupModel) in cloudBackupModels) {
-                    try {
-                        return@withContext inferQuickRead(backupModel, bitmap, backupName, true)
-                    } catch (backupError: Exception) {
-                        if (backupError is kotlinx.coroutines.CancellationException) throw backupError
-                        Log.w(TAG, "Backup cloud read failed ($backupName): ${backupError.message}", backupError)
-                    }
-                }
-                null
             }
+            for ((backupName, backupModel) in cloudBackupModels) {
+                try {
+                    return@withContext inferQuickRead(backupModel, bitmap, backupName, true)
+                } catch (backupError: Exception) {
+                    if (backupError is kotlinx.coroutines.CancellationException) throw backupError
+                    lastError = backupError
+                    Log.w(TAG, "Backup cloud read failed ($backupName): ${backupError.message}", backupError)
+                }
+            }
+            error(formatHybridError(lastError))
+        }
+    }
+
+    internal fun formatHybridError(error: Throwable?): String {
+        val raw = generateSequence(error) { it.cause }
+            .mapNotNull { it.message?.takeIf(String::isNotBlank) }
+            .joinToString(" | ")
+        return when {
+            raw.contains("genai config not found", ignoreCase = true) ||
+                raw.contains("error-genai-config-not-found", ignoreCase = true) ->
+                "Firebase AI Logic is not enabled for this project yet."
+            raw.contains("app check", ignoreCase = true) ||
+                raw.contains("appcheck", ignoreCase = true) ||
+                raw.contains("UNAUTHENTICATED", ignoreCase = true) ||
+                raw.contains("401") ||
+                raw.contains("403") ->
+                "Firebase App Check rejected this device's debug build. Register its DebugAppCheckProvider UUID in Firebase Console or test Hybrid Quick Read on the Live Web App."
+            raw.isNotBlank() ->
+                "Firebase AI Logic failed: ${raw.take(220)}"
+            else ->
+                "Hybrid inference could not read this Shot"
         }
     }
 

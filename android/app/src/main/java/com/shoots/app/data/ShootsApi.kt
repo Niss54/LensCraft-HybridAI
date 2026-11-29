@@ -31,8 +31,14 @@ import java.io.FileNotFoundException
 import java.util.concurrent.TimeUnit
 
 interface ShootsApi {
+    @GET("auth/config")
+    suspend fun authConfig(): AuthConfigDto
+
     @POST("auth/android/session")
     suspend fun createAndroidSession(@Body body: AndroidSessionRequest): AndroidSessionResponse
+
+    @POST("auth/android/judge-session")
+    suspend fun createAndroidJudgeSession(@Body body: AndroidJudgeSessionRequest): AndroidSessionResponse
 
     @DELETE("api/devices/current")
     suspend fun revokeCurrentDevice(): Response<Unit>

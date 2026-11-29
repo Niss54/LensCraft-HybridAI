@@ -51,6 +51,7 @@ import kotlinx.coroutines.launch
 
 data class AppActions(
     val signIn: () -> Unit,
+    val signInJudge: (String) -> Unit,
     val requestMedia: () -> Unit,
     val enableSource: () -> Unit,
     val disableSource: () -> Unit,
@@ -84,6 +85,7 @@ fun ShootsApp(
     deepRoute: String,
 ) {
     val signedIn by viewModel.signedIn.collectAsStateWithLifecycle()
+    val judgeDemoEnabled by viewModel.judgeDemoEnabled.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val shots by viewModel.shots.collectAsStateWithLifecycle()
     val source by viewModel.sourceState.collectAsStateWithLifecycle()
@@ -99,7 +101,14 @@ fun ShootsApp(
     val scope = rememberCoroutineScope()
 
     if (!signedIn) {
-        SignInScreen(busy, error, actions.signIn, viewModel::clearMessage)
+        SignInScreen(
+            busy = busy,
+            error = error,
+            judgeDemoEnabled = judgeDemoEnabled,
+            onSignIn = actions.signIn,
+            onSignInJudge = actions.signInJudge,
+            onDismiss = viewModel::clearMessage,
+        )
         return
     }
 

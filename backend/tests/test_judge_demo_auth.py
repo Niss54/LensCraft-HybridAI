@@ -86,6 +86,45 @@ async def test_judge_login_flow_and_isolation(tmp_path, monkeypatch):
     assert saved.record_mode is RecordMode.REAL
 
 
+async def test_android_judge_session_flow_and_revocation(tmp_path, monkeypatch):
+    ctx = _ctx(tmp_path)
+    monkeypatch.setattr(settings, "judge_access_code", "")
+
+    main.app.dependency_overrides[deps.get_context] = lambda: ctx
+    try:
+        with TestClient(main.app) as client:
+            disabled = client.post(
+                "/auth/android/judge-session",
+                json={"passcode": "anything", "device": "Pixel"},
+            )
+            assert disabled.status_code == 404
+
+            monkeypatch.setattr(settings, "judge_access_code", "LensJudge-2026")
+            bad = client.post(
+                "/auth/android/judge-session",
+                json={"passcode": "wrong", "device": "Pixel"},
+            )
+            assert bad.status_code == 403
+
+            ok = client.post(
+                "/auth/android/judge-session",
+                json={"passcode": "LensJudge-2026", "device": "Samsung SM-M127G"},
+            )
+            assert ok.status_code == 201, ok.text
+            payload = ok.json()
+            assert payload["user"]["id"] == "judge-demo"
+            headers = {"Authorization": f"Bearer {payload['token']}"}
+
+            snap = client.get("/api/mobile/snapshot", headers=headers)
+            assert snap.status_code == 200, snap.text
+
+            revoke = client.delete("/api/devices/current", headers=headers)
+            assert revoke.status_code == 204
+            assert client.get("/api/mobile/snapshot", headers=headers).status_code == 401
+    finally:
+        main.app.dependency_overrides.clear()
+
+
 def test_legal_pages_render_even_when_spa_catch_all_is_mounted(tmp_path):
     dist = tmp_path / "dist"
     dist.mkdir()

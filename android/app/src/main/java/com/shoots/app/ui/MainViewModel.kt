@@ -63,6 +63,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         emptyList(),
     )
     val signedIn = MutableStateFlow(repository.isSignedIn())
+    val judgeDemoEnabled = MutableStateFlow(false)
     val mediaAccess = MutableStateFlow(repository.phoneSource.access())
     val busy = MutableStateFlow(false)
     val hybridBusy = MutableStateFlow(false)
@@ -76,12 +77,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.successfulRefreshes.collect { error.value = "" }
         }
-        if (signedIn.value) sync()
+        if (signedIn.value) {
+            sync()
+        } else {
+            refreshAuthConfig()
+        }
+    }
+
+    fun refreshAuthConfig() {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { repository.fetchAuthConfig() }
+                .onSuccess { judgeDemoEnabled.value = it.judgeDemo }
+        }
     }
 
     suspend fun signIn(activity: Activity): Boolean = operate {
         val proof = GoogleIdentity(activity).proof()
         repository.createSession(proof.idToken, proof.nonce)
+        repository.resumeAfterAuthentication()
+        signedIn.value = true
+        registerNotificationsIfAvailable()
+        PhoneSourceScheduler.enqueueSync(app)
+    }
+
+    suspend fun signInWithJudgePasscode(passcode: String): Boolean = operate {
+        val trimmed = passcode.trim()
+        require(trimmed.isNotBlank()) { "Enter the judge access passcode" }
+        repository.createJudgeSession(trimmed)
         repository.resumeAfterAuthentication()
         signedIn.value = true
         registerNotificationsIfAvailable()

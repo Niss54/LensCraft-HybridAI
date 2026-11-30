@@ -420,6 +420,20 @@ export const useShootsStore = defineStore('shoots', {
       })
     },
 
+    maybeAutoQuickRead(result, file, sourceRole = 'mine') {
+      if (
+        sourceRole !== 'mine' ||
+        !result?.shot_id ||
+        !file?.type?.startsWith('image/') ||
+        !isHybridConfigured()
+      ) {
+        return
+      }
+      // Run instant Firebase AI Logic read (Gemini Nano on-device -> cloud fallback)
+      // concurrently while the deep backend Analyst panel runs.
+      this.runQuickRead(result.shot_id, file).catch(() => {})
+    },
+
     shoot(file, experimentId = '') {
       return this.run('shoot', async () => {
         const form = new FormData()
@@ -428,11 +442,7 @@ export const useShootsStore = defineStore('shoots', {
         form.append('source_role', 'mine')
         if (experimentId) form.append('experiment_id', experimentId)
         const result = await api.postForm('/api/ingress/shots', form)
-        if (result?.shot_id && file.type?.startsWith('image/') && isHybridConfigured()) {
-          // Run instant Firebase AI Logic read (Gemini Nano on-device -> cloud fallback)
-          // concurrently while the deep backend Analyst panel runs.
-          this.runQuickRead(result.shot_id, file).catch(() => {})
-        }
+        this.maybeAutoQuickRead(result, file, 'mine')
         await this.poll()
         return result
       })
@@ -446,6 +456,7 @@ export const useShootsStore = defineStore('shoots', {
     async seed(files, sourceRole = 'mine') {
       this.error = ''
       this.seeding = { done: 0, total: files.length, name: files[0]?.name || '' }
+      const pendingQuickReads = []
       try {
         for (const file of files) {
           this.seeding.name = file.name
@@ -453,10 +464,14 @@ export const useShootsStore = defineStore('shoots', {
           form.append('file', file, file.name)
           form.append('source_id', webSourceId(file))
           form.append('source_role', sourceRole)
-          await api.postForm('/api/ingress/shots', form)
+          const result = await api.postForm('/api/ingress/shots', form)
+          pendingQuickReads.push({ result, file })
           this.seeding.done += 1
         }
         await this.fetchAll()
+        for (const { result, file } of pendingQuickReads) {
+          this.maybeAutoQuickRead(result, file, sourceRole)
+        }
       } catch (error) {
         this.error = error.message
       } finally {

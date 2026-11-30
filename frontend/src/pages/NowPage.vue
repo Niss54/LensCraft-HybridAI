@@ -3,6 +3,7 @@ import { mapActions, mapState } from 'pinia'
 
 import IdleStep from '@/components/now/IdleStep.vue'
 import ExperimentHero from '@/components/now/ExperimentHero.vue'
+import HybridEngineStrip from '@/components/HybridEngineStrip.vue'
 import ReadingStep from '@/components/now/ReadingStep.vue'
 import RunReceipt from '@/components/now/RunReceipt.vue'
 import SavedDirectionStep from '@/components/now/SavedDirectionStep.vue'
@@ -21,6 +22,7 @@ export default {
   components: {
     IdleStep,
     ExperimentHero,
+    HybridEngineStrip,
     ReadingStep,
     RunReceipt,
     SavedDirectionStep,
@@ -133,6 +135,8 @@ export default {
     <p v-else class="page-shell pt-12 t-meta">Loading your Journey…</p>
 
     <RunReceipt v-if="shots.length && step !== 'complete'" />
+
+    <HybridEngineStrip />
 
     <div v-if="push === 'off' && experiment" class="page-shell mt-5">
       <button

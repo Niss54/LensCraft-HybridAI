@@ -2,6 +2,7 @@
 import { mapActions, mapState } from 'pinia'
 
 import DriveImportPanel from '@/components/DriveImportPanel.vue'
+import { isHybridConfigured } from '@/firebase'
 import { useShootsStore } from '@/stores/shoots'
 
 function ago(iso) {
@@ -37,23 +38,44 @@ export default {
   name: 'ShotsPage',
   components: { DriveImportPanel },
   computed: {
-    ...mapState(useShootsStore, ['orderedShots', 'inspirations', 'seeding', 'me', 'mobile']),
+    ...mapState(useShootsStore, ['orderedShots', 'inspirations', 'seeding', 'me', 'mobile', 'hybridReads', 'hybridBusy']),
+    hybridConfigured() {
+      return isHybridConfigured()
+    },
     isSampleRecord() {
       return this.me?.record_mode === 'sample'
     },
     rows() {
-      return this.orderedShots.map((v) => ({
-        id: v.shot.id,
-        name: v.shot.filename,
-        kept: Boolean(v.shot.kept_at),
-        video: v.shot.kind === 'video',
-        pending: !v.analysis && v.shot.status !== 'failed',
-        failed: v.shot.status === 'failed',
-        readable: Boolean(v.analysis),
-        at: v.shot.captured_at || v.shot.ingested_at,
-        when: ago(v.shot.captured_at || v.shot.ingested_at),
-        thumb: v.shot.blobs?.thumb ? `/api/blobs/${v.shot.blobs.thumb}` : '',
-      }))
+      return this.orderedShots.map((v) => {
+        const quickSource =
+          v.quick_read?.inference_source ||
+          this.hybridReads[v.shot.id]?.quick_read?.inference_source ||
+          ''
+        const quickBusy = Boolean(this.hybridBusy[v.shot.id])
+        const hybridLabel = quickBusy
+          ? 'Quick Read…'
+          : quickSource === 'on_device'
+            ? 'Quick Read: Nano'
+            : quickSource === 'in_cloud'
+              ? 'Quick Read: Cloud'
+              : !this.isSampleRecord && this.hybridConfigured && v.shot.kind !== 'video'
+                ? 'Tap for Hybrid Read'
+                : ''
+        return {
+          id: v.shot.id,
+          name: v.shot.filename,
+          kept: Boolean(v.shot.kept_at),
+          video: v.shot.kind === 'video',
+          pending: !v.analysis && v.shot.status !== 'failed',
+          failed: v.shot.status === 'failed',
+          readable: Boolean(v.analysis),
+          quickSource,
+          hybridLabel,
+          at: v.shot.captured_at || v.shot.ingested_at,
+          when: ago(v.shot.captured_at || v.shot.ingested_at),
+          thumb: v.shot.blobs?.thumb ? `/api/blobs/${v.shot.blobs.thumb}` : '',
+        }
+      })
     },
     groups() {
       const latestShoot = this.mobile?.latest_shoot
@@ -183,6 +205,13 @@ export default {
             </span>
 
             <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 via-black/45 to-transparent px-3 pb-3 pt-10">
+              <p
+                v-if="r.hybridLabel"
+                class="mb-0.5 truncate text-[10px] font-medium"
+                :class="r.quickSource === 'on_device' ? 'text-accent' : r.quickSource === 'in_cloud' ? 'text-neutral-200' : 'text-neutral-400'"
+              >
+                {{ r.hybridLabel }}
+              </p>
               <p v-if="r.failed" class="text-[11px] text-bad">Could not read this Shot</p>
               <p v-else-if="r.pending" class="text-[11px] text-accent">Reading now…</p>
               <p v-else class="text-[11px] text-neutral-300">{{ r.when }}</p>

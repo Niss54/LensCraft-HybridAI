@@ -140,6 +140,49 @@ async def test_shot_detail_exposes_its_run_and_resumes_a_legacy_ingest(tmp_path)
     assert [event.stage for event in events].count("resume_requested") == 1
 
 
+async def test_retry_shot_resumes_when_analysis_wrote_before_status_settled(tmp_path):
+    from app.domain.entities import Analysis
+
+    ctx = Context(
+        store=InMemoryStore(),
+        blobs=LocalBlobStore(tmp_path / "blobs"),
+        bus=InProcessBus(),
+        drive=None,
+        tokens=None,
+    )
+    user_id = "partial-retry-user"
+    await repo.put_user(ctx.store, User(id=user_id, email="partial@example.test"))
+    await repo.put_shot(
+        ctx.store,
+        Shot(
+            id="partial-shot",
+            user_id=user_id,
+            kind=ShotKind.PHOTO,
+            filename="partial.jpg",
+            mime_type="image/jpeg",
+            status=ShotStatus.ANALYSING,
+            analysing_at=now(),
+            grid=GridSpec(cols=7, rows=9, width=900, height=1200),
+        ),
+    )
+    await repo.put_analysis(
+        ctx.store,
+        Analysis(shot_id="partial-shot", user_id=user_id, model="test-model", prompt_version="v1"),
+    )
+    main.app.dependency_overrides[deps.get_context] = lambda: ctx
+    main.app.dependency_overrides[current_user] = lambda: {"id": user_id}
+    try:
+        with TestClient(main.app) as client:
+            resumed = client.post("/api/shots/partial-shot/retry")
+    finally:
+        main.app.dependency_overrides.clear()
+
+    assert resumed.status_code == 200, resumed.text
+    assert resumed.json()["shot"]["status"] == "ingested"
+    events = await repo.list_events(ctx.store, user_id)
+    assert [event.stage for event in events].count("resume_requested") == 1
+
+
 async def test_mobile_snapshot_exposes_current_shoot_and_newest_record_in_etag(tmp_path):
     ctx = Context(
         store=InMemoryStore(),

@@ -231,7 +231,7 @@ async def retry_shot(
         raise HTTPException(404, "shot not found")
     analysis = await repo.find_analysis(ctx.store, shot.id)
     run = await repo.find_run_for_shot(ctx.store, shot.id)
-    if analysis is not None:
+    if analysis is not None and shot.status is ShotStatus.ANALYZED:
         return ShotView(
             shot=shot,
             analysis=AnalysisView.of(analysis),
@@ -249,7 +249,11 @@ async def retry_shot(
         shot.status = ShotStatus.NEW
         shot.ingesting_at = None
         await repo.put_shot(ctx.store, shot)
-    elif missing_run and shot.status in {ShotStatus.ANALYSING, ShotStatus.ANALYZED}:
+    elif (missing_run and shot.status in {ShotStatus.ANALYSING, ShotStatus.ANALYZED}) or (
+        analysis is not None and shot.status is ShotStatus.ANALYSING
+    ):
+        # Interrupted after put_analysis or predates Run accounting: clear stale
+        # in-flight claim so Analyst finishes overlay writes and ANALYZED handoff.
         shot.status = ShotStatus.INGESTED
         shot.analysing_at = None
         shot.analyzed_at = None
